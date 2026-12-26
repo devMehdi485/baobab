@@ -32,8 +32,9 @@ compresser, et descend jusqu'à 3 bits :
 | Qwen2.5 7B | 7,7 % | **94,9 %** | 94,0 % |
 
 **Exemple concret** : 40 codes secrets cachés dans environ 25 pages d'un livre, que le modèle doit retrouver. Qwen2.5 1.5B en retrouve 37 avec
-le cache d'origine, **0 avec llama.cpp seul en 4 bits, 39 avec Baobab en 4 bits**, 38 en 4 et 3 bits. D'autres modèles, comme Qwen3 8B,
-supportent bien les 4 bits de llama.cpp seul (39 sur 40, dans 12 pages) : l'apport de Baobab dépend du modèle.
+le cache d'origine, **0 avec llama.cpp seul en 4 bits, 39 avec Baobab en 4 bits**. L'apport dépend du modèle : Qwen3 8B supporte déjà bien
+les 4 bits de llama.cpp seul (39 sur 40, dans 12 pages) ; Baobab lui permet de descendre à 3 bits, un cache cinq fois plus petit que
+l'original, en retrouvant les 40.
 
 ```sh
 sudo apt install git cmake build-essential libvulkan-dev
