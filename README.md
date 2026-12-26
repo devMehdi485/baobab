@@ -28,7 +28,7 @@ compresser, et descend jusqu'à 3 bits :
 | Qwen2.5 7B | 7,7 % | **94,9 %** | 94,0 % |
 
 ```sh
-sudo apt install git cmake build-essential libvulkan-dev glslc spirv-headers
+sudo apt install git cmake build-essential libvulkan-dev
 python3 vram/baobab-vram installer                 # télécharge et compile llama.cpp avec le correctif, 10 à 20 min
 python3 vram/baobab-vram calibrer modele.gguf      # une fois par modèle
 python3 vram/baobab-vram plan modele.gguf          # ce qui tient dans votre carte

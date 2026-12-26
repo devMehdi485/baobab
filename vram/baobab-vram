@@ -59,7 +59,7 @@ def appareils():
 def installer(a):
     for outil in ('git', 'cmake'):
         if not shutil.which(outil):
-            fin(f'{outil} manque. Sous Debian ou Ubuntu : sudo apt install git cmake build-essential libvulkan-dev glslc spirv-headers')
+            fin(f'{outil} manque. Sous Debian ou Ubuntu : sudo apt install git cmake build-essential libvulkan-dev')
     if not DOSSIER.exists():
         execute(['git', '-c', 'core.autocrlf=false', 'clone', '--depth', '1', '--branch', VERSION, DEPOT, DOSSIER])
     git = ['git', '-C', DOSSIER]
@@ -68,10 +68,11 @@ def installer(a):
     execute(git + ['checkout', '-q', '-f', 'HEAD'])
     execute(git + ['clean', '-q', '-f', 'src', 'ggml', 'common'])
     execute(git + ['apply', ICI/f'llama.cpp-{VERSION}.patch'])
-    vulkan = bool(shutil.which('glslc')) and not a.cpu
-    if not vulkan:
-        print('Compilation sans carte graphique' + ('' if a.cpu else ' : glslc (outils Vulkan) est absent'))
-    execute(['cmake', '-S', DOSSIER, '-B', DOSSIER/'build', '-DCMAKE_BUILD_TYPE=Release', f'-DGGML_VULKAN={"ON" if vulkan else "OFF"}', '-DLLAMA_BUILD_TESTS=OFF'])
+    try:
+        execute(['cmake', '-S', DOSSIER, '-B', DOSSIER/'build', '-DCMAKE_BUILD_TYPE=Release', f'-DGGML_VULKAN={"OFF" if a.cpu else "ON"}', '-DLLAMA_BUILD_TESTS=OFF'])
+    except SystemExit:
+        fin('préparation impossible, voir le message de cmake ci-dessus.' + ('' if a.cpu else ' Si c\'est Vulkan qui manque : sudo apt install libvulkan-dev, ou '
+            'le SDK Vulkan sous Windows (https://vulkan.lunarg.com). Sans carte graphique : baobab-vram installer --cpu'))
     execute(['cmake', '--build', DOSSIER/'build', '--config', 'Release', '-j', str(os.cpu_count()), '--target',
              'llama-server', 'llama-cli', 'llama-perplexity', 'llama-fit-params', 'llama-bench', 'llama-imatrix', 'llama-quantize'])
     print('Installé dans', DOSSIER)

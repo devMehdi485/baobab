@@ -119,7 +119,8 @@ Il faut partir du modèle en 16 bits. Compter 4 minutes pour ce petit modèle, b
 - Une calibration vaut pour un modèle et une longueur de contexte. Une session sauvegardée ne peut être relue qu'avec
   la même calibration ; llama.cpp refuse les autres.
 - Certaines architectures ne sont pas gérées (clés et valeurs fusionnées, comme DeepSeek). L'outil le dit.
-- Installation non testée sous Windows.
+- Sous Windows : compilé et essayé avec Wine, qui imite Windows sous Linux (calibration, carte graphique logicielle, discussion : mêmes
+  résultats). Jamais essayé sur un vrai PC Windows.
 
 ## Sources
 
