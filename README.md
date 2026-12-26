@@ -1,11 +1,60 @@
 # Baobab
 
-Compression de RAM en direct pour Linux. Le noyau compresse (zram) ; un petit réseau de neurones, entraîné en continu
-sur la machine, choisit **quelles** pages compresser pendant les montées de charge.
+Faire tenir plus de choses dans la mémoire d'un PC. Trois outils, à utiliser ensemble ou séparément :
 
-**État : prototype.** Linux seulement (pas Windows ni macOS), testé dans une machine virtuelle, pas sur un PC de bureau réel.
+| Mémoire | Outil | Ce qu'il fait | Mesuré |
+|---|---|---|---|
+| **Mémoire vive (RAM)** | `baobab` | Compresse la RAM en direct ; un petit réseau de neurones choisit quoi compresser. | 16 Go de données tiennent dans 8 Go. |
+| **Mémoire vidéo, modèles d'IA** | `vram/baobab-vram` | Compresse la mémoire de conversation (cache KV) des grands modèles, sur la carte graphique elle-même. | Cache réduit à un quart, 90 à 96 % des mots inchangés. |
+| **Mémoire vidéo, jeux** | `jeux/` | Limite les textures des jeux, surtout Unreal Engine. | Textures d'une démo Unreal 4 : de 1 819 à 362 Mio. |
 
-## Résultat
+**État : prototype.** Développé et testé sous Linux, dans une machine virtuelle sans carte graphique : la mémoire est mesurée,
+**la vitesse sur une vraie carte ne l'est pas**.
+
+## Mémoire vidéo : grands modèles d'IA
+
+Un modèle d'IA garde en mémoire tout ce qu'il a lu. Pour Qwen3 8B et un texte de 32 768 jetons (environ 50 pages), cette mémoire prend
+4,5 Gio, autant que le modèle. Baobab la ramène à 1,1 Gio : le total passe de 9,0 à 5,7 Gio, et tient dans une carte de 8 Gio.
+
+[llama.cpp](https://github.com/ggml-org/llama.cpp), le logiciel sur lequel Baobab s'appuie, sait déjà compresser ce cache en 4 bits,
+mais cela rend certains modèles inutilisables. Baobab apprend pour chaque modèle comment préparer ses données avant de les
+compresser, et descend jusqu'à 3 bits :
+
+| Mots inchangés | llama.cpp seul, 4 bits | Baobab, 4 bits | Baobab, 4 et 3 bits |
+|---|---|---|---|
+| *Taille du cache* | *28 %* | *28 %* | *24 %* |
+| Qwen3 8B | 93,4 % | **96,2 %** | 95,1 % |
+| Mistral 7B | 95,5 % | **96,8 %** | 95,7 % |
+| Qwen2.5 7B | 7,7 % | **94,9 %** | 94,0 % |
+
+```sh
+sudo apt install git cmake build-essential libvulkan-dev glslc spirv-headers
+python3 vram/baobab-vram installer                 # télécharge et compile llama.cpp avec le correctif, 10 à 20 min
+python3 vram/baobab-vram calibrer modele.gguf      # une fois par modèle
+python3 vram/baobab-vram plan modele.gguf          # ce qui tient dans votre carte
+python3 vram/baobab-vram lancer modele.gguf        # discuter, dans le navigateur
+```
+
+Méthode, mesures sur huit modèles et limites : [docs/vram.md](docs/vram.md).
+
+## Mémoire vidéo : jeux
+
+Dans un gros jeu, une bonne part de la mémoire vidéo sert aux textures en très haute définition, utiles seulement de très près. Baobab les
+limite, sans modifier le jeu. Sur un quartier de démonstration Unreal 4, garder les textures jusqu'à 1024 pixels fait passer la mémoire
+vidéo de 3,8 à 2,3 Gio, avec une image presque identique en 1280 × 720.
+
+```sh
+python3 jeux/baobab-unreal lister                  # jeux Unreal, sous Windows ou Linux
+python3 jeux/baobab-unreal regler NOM --vram 8     # réglages pour une carte de 8 Gio
+make jeux && make installer-jeux                   # couche Vulkan, Linux seulement
+```
+
+Jeux en solo seulement : certains anti-triche refusent ce genre de modification. Détails : [docs/jeux.md](docs/jeux.md).
+
+## Mémoire vive (RAM)
+
+Le noyau compresse (zram) ; un petit réseau de neurones, entraîné en continu sur la machine, choisit **quelles** pages compresser pendant
+les montées de charge. Linux seulement.
 
 Machine limitée à 8 Go de RAM (le reste est réservé, donc inutilisable), noyau 6.18, 4 cœurs, zram en lz4.
 
@@ -36,7 +85,7 @@ Intégrité : les 4 194 304 pages relues après un essai à 16 Go sont intactes.
 
 L'étude de l'existant et de ce que l'IA apporte : [docs/etude.md](docs/etude.md).
 
-## Utiliser
+### Utiliser
 
 Il faut un noyau avec zram et DAMON (`CONFIG_DAMON_SYSFS`, `CONFIG_DAMON_PADDR`), et root.
 
@@ -53,7 +102,7 @@ sudo pkill -x baobab ; sudo ./baobab stop    # tout remettre comme avant
 `setup` refuse de toucher à un zram déjà actif (cas de Fedora). `stop` échoue sans dégât s'il n'y a pas assez de
 RAM pour tout décompresser. Baobab ne lit que 2 pages par bloc pour mesurer leur compressibilité ; rien ne sort de la machine.
 
-## Refaire les mesures
+### Refaire les mesures
 
 À faire sur une machine de test d'au moins 16 Go : les essais provoquent volontairement des manques de mémoire.
 

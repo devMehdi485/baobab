@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Baobab, partie jeux : limite la mémoire vidéo d'un jeu Unreal Engine par les réglages du moteur (Windows et Linux, DirectX ou Vulkan).
+
+  baobab-unreal lister                        montre les jeux Unreal déjà lancés au moins une fois sur ce PC
+  baobab-unreal regler JEU --textures 1500    donne au plus 1500 Mio aux textures ; le moteur choisit lui-même lesquelles alléger
+  baobab-unreal regler JEU --vram 8           choisit les réglages pour une carte de 8 Gio
+  baobab-unreal retirer JEU                   remet le fichier d'origine
+
+JEU est un nom donné par « lister », ou le chemin d'un dossier de configuration. Réservé aux jeux en solo : certains
+systèmes anti-triche refusent les fichiers modifiés.
+"""
+import argparse, os, re, shutil, sys
+from pathlib import Path
+
+SUFFIXE = '.avant-baobab'
+
+
+def fin(message):
+    sys.exit('baobab-unreal : ' + message)
+
+
+def jeux():
+    """Dossiers « .../JEU/Saved/Config/PLATEFORME » connus : Windows, Linux natif, et jeux Windows lancés par Steam sous Linux."""
+    p = Path.home()
+    racines = [Path(os.environ['LOCALAPPDATA'])] if os.environ.get('LOCALAPPDATA') else []
+    racines += [p/'.config/Epic', *p.glob('.config/Epic/*')]
+    for steam in (p/'.steam/steam', p/'.local/share/Steam', p/'.var/app/com.valvesoftware.Steam/.local/share/Steam'):
+        vdf = steam/'steamapps/libraryfolders.vdf'
+        dossiers = re.findall(r'"path"\s+"([^"]+)"', vdf.read_text(encoding='utf-8', errors='replace')) if vdf.is_file() else []
+        for d in {steam, *map(Path, dossiers)}:
+            racines += d.glob('steamapps/compatdata/*/pfx/drive_c/users/steamuser/AppData/Local')
+    trouves = {}
+    for r in racines:
+        for c in r.glob('*/Saved/Config/*'):
+            if c.is_dir() and re.match(r'(?i)(win|linux)', c.name):
+                trouves.setdefault(c.resolve(), c.parts[-4])
+    return sorted((nom, c) for c, nom in trouves.items())
+
+
+def dossiers(jeu):
+    if Path(jeu).is_dir():
+        return [Path(jeu)]
+    d = [c for nom, c in jeux() if nom.lower() == jeu.lower()]
+    return d or fin(f'jeu inconnu : {jeu}. Lancez-le une fois, puis « baobab-unreal lister ».')
+
+
+def lister(a):
+    for nom, c in jeux():
+        print(f'{nom:30} {"réglé par Baobab  " if (c/("Engine.ini" + SUFFIXE)).exists() else ""}{c}')
+
+
+def ombres(d):
+    """Qualité des ombres choisie dans le menu du jeu : 0 à 3, ou -1 si le jeu ne la note pas."""
+    f = d/'GameUserSettings.ini'
+    m = re.search(r'sg\.ShadowQuality=(\d)', f.read_bytes().replace(b'\0', b'').decode('latin-1')) if f.is_file() else None
+    return int(m[1]) if m else -1
+
+
+def regler(a):
+    if not a.vram and not a.textures:
+        fin('précisez --vram (taille de la carte, en Gio) ou --textures (limite, en Mio)')
+    for d in dossiers(a.jeu):
+        v = {'r.Streaming.PoolSize': a.textures or int(a.vram*1024/4), 'r.Streaming.LimitPoolSizeToVRAM': 1}
+        if a.vram and a.vram <= 8:  # Unreal 5 seulement ; les versions précédentes ignorent ces lignes
+            v['r.Nanite.Streaming.StreamingPoolSize'] = 256  # 512 à l'origine
+            if ombres(d) >= 3:
+                v['r.Shadow.Virtual.MaxPhysicalPages'] = 2048  # 4096 à l'origine en qualité maximale, 2048 ou moins en dessous
+        ini, copie = d/'Engine.ini', d/('Engine.ini' + SUFFIXE)
+        if not copie.exists():
+            shutil.copy2(ini, copie) if ini.exists() else copie.write_bytes(b'')
+        brut = copie.read_bytes()
+        code = 'utf-16' if brut[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8'
+        texte = brut.decode(code, errors='surrogateescape' if code == 'utf-8' else 'strict')
+        ini.write_bytes((texte.rstrip() + '\n\n[SystemSettings]\n' + ''.join(f'{k}={x}\n' for k, x in v.items())).lstrip().encode(code, errors='surrogateescape' if code == 'utf-8' else 'strict'))
+        print(f'{ini}\n' + ''.join(f'  {k} = {x}\n' for k, x in v.items()) + 'Relancez le jeu. Trop flou : augmentez --textures. Plus de mémoire prise qu\'avant : le jeu était déjà réglé plus bas, '
+              'baissez --textures.\nPour annuler : baobab-unreal retirer ' + a.jeu)
+
+
+def retirer(a):
+    for d in dossiers(a.jeu):
+        ini, copie = d/'Engine.ini', d/('Engine.ini' + SUFFIXE)
+        if not copie.exists():
+            print(f'rien à retirer dans {d}')
+            continue
+        if copie.stat().st_size:
+            os.replace(copie, ini)
+        else:  # le jeu n'avait pas de fichier
+            ini.unlink(missing_ok=True)
+            copie.unlink()
+        print(f'réglages retirés de {d}')
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    s = p.add_subparsers(dest='action', required=True, metavar='ACTION')
+    s.add_parser('lister')
+    for nom in ('regler', 'retirer'):
+        x = s.add_parser(nom)
+        x.add_argument('jeu')
+        if nom == 'regler':
+            x.add_argument('--vram', type=float, help='taille de la carte, en Gio : un quart ira aux textures')
+            x.add_argument('--textures', type=int, help='limite pour les textures, en Mio')
+    a = p.parse_args()
+    globals()[a.action](a)
+
+
+if __name__ == '__main__':
+    main()

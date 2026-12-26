@@ -4,6 +4,7 @@
   baobab-vram installer               télécharge llama.cpp, applique le correctif de Baobab et compile (10 à 20 min)
   baobab-vram calibrer MODELE.gguf    apprend les réglages du cache pour ce modèle, puis mesure la qualité de chaque format
   baobab-vram plan MODELE.gguf        montre ce qui tient dans la carte graphique, format par format
+  baobab-vram reduire MODELE.gguf     réécrit les poids en moins de bits pour que tout tienne dans la carte
   baobab-vram lancer MODELE.gguf      lance le modèle avec le meilleur format qui tient
   baobab-vram vitesse MODELE.gguf     mesure la vitesse de chaque format sur cette machine
 """
@@ -68,13 +69,14 @@ def installer(a):
         print('Compilation sans carte graphique' + ('' if a.cpu else ' : glslc (outils Vulkan) est absent'))
     execute(['cmake', '-S', DOSSIER, '-B', DOSSIER/'build', '-DCMAKE_BUILD_TYPE=Release', f'-DGGML_VULKAN={"ON" if vulkan else "OFF"}', '-DLLAMA_BUILD_TESTS=OFF'])
     execute(['cmake', '--build', DOSSIER/'build', '--config', 'Release', '-j', str(os.cpu_count()), '--target',
-             'llama-server', 'llama-cli', 'llama-perplexity', 'llama-fit-params', 'llama-bench'])
+             'llama-server', 'llama-cli', 'llama-perplexity', 'llama-fit-params', 'llama-bench', 'llama-imatrix', 'llama-quantize'])
     print('Installé dans', DOSSIER)
     for n, d, t, l in appareils():
         print(f'Carte graphique vue : {d}, {t} Mio dont {l} libres')
 
 
 def calibrer(a):
+    contexte(a)
     perp, bkv = programme('llama-perplexity'), a.modele.with_suffix('.bkv')
     base = [perp, '-m', a.modele, '-fa', 'on', '--no-warmup'] + a.options
     print(f'Apprentissage pour un contexte de {a.ctx} jetons...', flush=True)
@@ -106,12 +108,67 @@ def calibrer(a):
         a.modele.with_suffix('.qualite.json').write_text(json.dumps(q, indent=1), encoding='utf-8')
 
 
-def plan(a, affiche=True):
-    """Demande à llama.cpp la mémoire exacte de chaque format, sans charger le modèle, et renvoie le premier qui tient."""
-    cartes = appareils()
-    libre = a.vram*1024 if a.vram else sum(l for _, _, _, l in cartes) - MARGE
+def limite(a, cartes):
     if not cartes and not a.vram:
         fin('aucune carte graphique vue par llama.cpp ; précisez --vram pour simuler une carte')
+    return a.vram*1024 if a.vram else sum(l for _, _, _, l in cartes) - MARGE
+
+
+def estime(a, k, v, cartes):
+    """Demande à llama.cpp la mémoire exacte (modèle, cache, calcul, en Mio), sans charger le modèle."""
+    s = execute([programme('llama-fit-params'), '-m', a.modele, '-c', a.ctx, '-ngl', 999, '-fa', 'on', '-ctk', k, '-ctv', v, '-np', 1, '-fitp', 'on'] + a.options, lire=True)
+    lignes = re.findall(r'^(\S+) (\d+) (\d+) (\d+) *$', s, re.M)
+    lignes = [x for x in lignes if x[0] != 'Host'] or lignes
+    if not lignes:
+        fin('estimation illisible\n' + s[-1500:])
+    m, c, b = (sum(int(x[i]) for x in lignes) for i in (1, 2, 3))
+    if (k, v) == ('f16', 'f16'):
+        a.tampon = c//a.couches
+    else:
+        b += a.tampon  # pour lire un long texte, la carte décompresse le cache une couche à la fois ; llama.cpp ne compte pas cette mémoire
+    return m if cartes else a.modele.stat().st_size >> 20, c, b  # sans carte, llama.cpp ne compte pas le modèle lu directement sur le disque
+
+
+def contexte(a):
+    """Lit la longueur maximale et le nombre de couches du modèle ; choisit la longueur de contexte si elle n'est pas donnée."""
+    s = execute([programme('llama-fit-params'), '-m', a.modele, '-c', 512, '-fitp', 'on', '-v'], lire=True)
+    n, c = re.search(r'n_ctx_train += (\d+)', s), re.search(r'n_layer += (\d+)', s)
+    a.maximum, a.couches = int(n[1]) if n else 1 << 30, int(c[1]) if c else 1
+    if a.ctx and a.ctx > a.maximum:
+        print(f'Attention : ce modèle est prévu pour {a.maximum} jetons au plus.')
+    a.ctx = a.ctx or min(32768, a.maximum)
+
+
+def reduire(a):
+    contexte(a)
+    cartes = appareils()
+    estime(a, 'f16', 'f16', cartes)
+    m, c, b = estime(a, *a.cache.split('/'), cartes)
+    place = limite(a, cartes) - c - b
+    if m <= place:
+        fin(f'ce modèle tient déjà : {m} Mio de poids pour {place:.0f} disponibles')
+    fichier = a.modele.stat().st_size/2**20
+    cible = place*fichier/m  # une partie du fichier (les plongements) reste en mémoire centrale
+    if cible < fichier*0.05:
+        fin('la carte est trop petite, ou le contexte trop long')
+    sortie = a.sortie or a.modele.with_name(f'{a.modele.stem}-{a.vram or place/1024:.3g}Gio.gguf')
+    print(f'Cache {a.cache} : {c} Mio, calcul : {b} Mio. Reste {place:.0f} Mio pour les poids, qui en prennent {m}.', flush=True)
+    with tempfile.TemporaryDirectory(dir=sortie.resolve().parent) as t:
+        print('Mesure de l\'importance de chaque poids...', flush=True)
+        execute([programme('llama-imatrix'), '-m', a.modele, '-f', a.texte, '-o', Path(t)/'imatrix.gguf', '-c', 512, '--chunks', 16, '-ngl', 999]
+                + (['--dkl-probe'] if a.precis else []) + a.options, lire=True)
+        print('Réécriture des poids...', flush=True)
+        execute([programme('llama-quantize'), '--allow-requantize', '--imatrix', Path(t)/'imatrix.gguf', '--target-size', f'{cible:.0f}m',
+                 '--state-file', Path(t)/'etat', a.modele, Path(t)/'modele.gguf'], lire=True)
+        (Path(t)/'modele.gguf').replace(sortie)
+    print(f'Écrit : {sortie}, {sortie.stat().st_size/2**20:.0f} Mio au lieu de {fichier:.0f}\nLancez maintenant « baobab-vram calibrer {sortie} ».')
+
+
+def plan(a, affiche=True):
+    """Affiche ce que prend chaque format et renvoie le premier qui tient."""
+    contexte(a)
+    cartes = appareils()
+    libre = limite(a, cartes)
     cal, q = calibration(a.modele), qualite(a.modele).get('formats', {})
     if affiche:
         for _, d, t, l in cartes:
@@ -120,15 +177,8 @@ def plan(a, affiche=True):
         print(f'{"cache":12}{"modèle":>8}{"cache":>8}{"calcul":>8}{"total":>8} Mio  tient ?  contexte max  mot inchangé')
     choix = None
     for k, v in FORMATS:
-        s = execute([programme('llama-fit-params'), '-m', a.modele, '-c', a.ctx, '-ngl', 999, '-fa', 'on', '-ctk', k, '-ctv', v, '-np', 1, '-fitp', 'on'] + a.options, lire=True)
-        lignes = [x for x in re.findall(r'^(\S+) (\d+) (\d+) (\d+) *$', s, re.M)]
-        lignes = [x for x in lignes if x[0] != 'Host'] or lignes
-        if not lignes:
-            fin('estimation illisible\n' + s[-1500:])
-        m, c, b = (sum(int(x[i]) for x in lignes) for i in (1, 2, 3))
-        if not cartes:
-            m = a.modele.stat().st_size >> 20  # sans carte, llama.cpp ne compte pas le modèle lu directement sur le disque
-        tient, ctx_max = m + c + b <= libre, int((libre - m - b)/max(c, 1)*a.ctx)//256*256
+        m, c, b = estime(a, k, v, cartes)
+        tient, ctx_max = m + c + b <= libre, min(a.maximum, int((libre - m - b)/max(c, 1)*a.ctx)//256*256)
         utilisable = cal or k in ('f16', 'q8_0')  # en 4 bits ou moins, seulement avec la calibration
         if tient and utilisable and not choix:
             choix = k, v
@@ -148,7 +198,8 @@ def lancer(a):
     appris = qualite(a.modele).get('ctx', a.ctx)
     if cal and a.ctx > 1.5*appris:
         print(f'Calibration apprise pour {appris} jetons seulement : relancez « calibrer --ctx {a.ctx} » pour garder la qualité.')
-    cmd = [programme('llama-cli' if a.terminal else 'llama-server'), '-m', a.modele, '-c', a.ctx, '-fa', 'on', '-ctk', k, '-ctv', v, '-np', 1]
+    cmd = [programme('llama-cli' if a.terminal else 'llama-server'), '-m', a.modele, '-c', a.ctx, '-fa', 'on', '-ctk', k, '-ctv', v, '-np', 1,
+           '-cram', 1024]  # par défaut, llama.cpp garde jusqu'à 8 Gio d'anciennes conversations en mémoire centrale
     cmd += ['-ngl', 999, '-fit', 'off'] if choix else ['-fit', 'on']
     if not a.terminal:
         print('\nOuvrez http://127.0.0.1:8080 dans le navigateur quand le modèle est chargé. Ctrl+C pour arrêter.')
@@ -163,7 +214,7 @@ def vitesse(a):
     print(f'{"cache":12}{"lecture":>14}{"écriture":>14}   (jetons par seconde)')
     for k, v in FORMATS:
         s = execute([programme('llama-bench'), '-m', a.modele, '-ngl', 999, '-fa', 1, '-p', 1024, '-n', 64, '-r', 3, '-ctk', k, '-ctv', v, '-o', 'json'] + a.options, cal if k != 'f16' else {}, lire=True)
-        r = json.loads(s[s.index('['):s.rindex(']') + 1])
+        r, _ = json.JSONDecoder().raw_decode(s[s.index('['):])
         print(f'{k + "/" + v:12}{r[0]["avg_ts"]:14.1f}{r[1]["avg_ts"]:14.1f}', flush=True)
 
 
@@ -172,17 +223,22 @@ def main():
     s = p.add_subparsers(dest='action', required=True, metavar='ACTION')
     x = s.add_parser('installer')
     x.add_argument('--cpu', action='store_true', help='compiler sans carte graphique')
-    for nom in ('calibrer', 'plan', 'lancer', 'vitesse'):
+    for nom in ('calibrer', 'plan', 'reduire', 'lancer', 'vitesse'):
         x = s.add_parser(nom)
         x.add_argument('modele', type=Path)
         if nom != 'vitesse':
-            x.add_argument('--ctx', type=int, default=32768, help='longueur de contexte en jetons (défaut 32768, environ 50 pages)')
-        if nom in ('plan', 'lancer'):
+            x.add_argument('--ctx', type=int, help='longueur de contexte en jetons (défaut 32768, environ 50 pages, ou le maximum du modèle)')
+        if nom in ('plan', 'reduire', 'lancer'):
             x.add_argument('--vram', type=float, help='mémoire à ne pas dépasser, en Gio (défaut : ce qui est libre sur la carte)')
         if nom == 'lancer':
             x.add_argument('--terminal', action='store_true', help='discuter dans le terminal plutôt que dans le navigateur')
+        if nom == 'reduire':
+            x.add_argument('--cache', default='q4_0/q4_0', choices=['/'.join(f) for f in FORMATS], help='format du cache à prévoir (défaut q4_0/q4_0)')
+            x.add_argument('--sortie', type=Path)
+            x.add_argument('--precis', action='store_true', help='mesurer l\'effet de chaque tenseur un par un : bien plus long')
+        if nom in ('calibrer', 'reduire'):
+            x.add_argument('--texte', type=Path, default=ICI/'textes/apprentissage.txt', help='texte d\'apprentissage')
         if nom == 'calibrer':
-            x.add_argument('--texte', type=Path, default=ICI/'textes/apprentissage.txt')
             x.add_argument('--controle', type=Path, default=ICI/'textes/controle.txt')
             x.add_argument('--comparer', action='store_true', help='mesurer aussi chaque format sans calibration')
             x.add_argument('--sans-mesure', action='store_true', help='apprendre seulement')

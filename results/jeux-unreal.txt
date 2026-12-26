@@ -1,0 +1,13 @@
+# Couche Vulkan et réglages Unreal, quartier AirSimNH (AirSim v1.8.1, Unreal 4.27), pilote logiciel lavapipe, 26 décembre 2026.
+# Valeurs en Mio, écrites par la couche (BAOBAB_JOURNAL). Total : toutes les allocations en mémoire vidéo, zones de transfert comprises.
+
+essai                                                limite px  textures  réduites  demandées  réelles    total
+toutes textures chargées, sans limite                        0       474         0     1818.6   1818.6   3845.9
+  (autre passage)                                            0       474         0     1818.6   1818.6   3706.5
+  (autre passage)                                            0       474         0     1818.6   1818.6   3706.5
+toutes textures chargées, 1024                            1024       474       286     1818.6    361.6   2308.9
+toutes textures chargées, 512                              512       474       405     1818.6     94.5   2053.9
+toutes textures chargées, 256                              256       474       432     1818.6     24.2   2020.9
+toutes textures chargées, automatique (budget 3000)        512       474        86     1818.6   1290.6   3333.9
+à la volée, demande forcée, réglage d'origine                0      1145         0      820.9    820.9   1752.7
+à la volée, demande forcée, baobab-unreal 300                0      1184         0      451.2    451.2   1246.3

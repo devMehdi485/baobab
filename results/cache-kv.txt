@@ -1,0 +1,38 @@
+# Qualité du cache KV compressé. llama.cpp b13719 avec le correctif de Baobab, sur processeur, 26 décembre 2026.
+# Apprentissage : vram/textes/apprentissage.txt. Mesure : 2048 jetons de wikitext-2 (test), dont 1023 notés, absents de l'apprentissage.
+# Erreur : divergence de Kullback-Leibler avec le même modèle et un cache f16. Inchangé : même mot le plus probable, à 1 point près environ.
+# Formats : clés/valeurs. Contexte : longueur visée par la calibration, en jetons.
+
+modèle               contexte  cache      erreur sans     avec  inchangé sans   avec  (sans / avec calibration)
+Qwen3 0.6B Q8_0         32768  q8_0/q8_0       0.0021   0.0014         98.4 % 98.5 %
+Qwen3 0.6B Q8_0         32768  q4_0/q4_0       1.4471   0.0235         55.1 % 92.8 %
+Qwen3 0.6B Q8_0         32768  q4_0/q3_0       1.1901   0.0556         58.8 % 90.5 %
+Qwen3 0.6B Q8_0         32768  q3_0/q3_0       5.6821   0.1264         10.1 % 85.1 %
+Llama 3.2 1B f16        32768  q8_0/q8_0       0.0001   0.0001         99.3 % 99.5 %
+Llama 3.2 1B f16        32768  q4_0/q4_0       0.0428   0.0270         88.9 % 93.9 %
+Llama 3.2 1B f16        32768  q4_0/q3_0       0.0634   0.0467         89.0 % 91.9 %
+Llama 3.2 1B f16        32768  q3_0/q3_0       0.2845   0.1228         75.1 % 83.5 %
+Gemma 3 1B Q8_0         32768  q8_0/q8_0       0.0018   0.0015         98.2 % 98.7 %
+Gemma 3 1B Q8_0         32768  q4_0/q4_0       0.0433   0.0205         90.6 % 93.9 %
+Gemma 3 1B Q8_0         32768  q4_0/q3_0       0.0587   0.0445         89.8 % 91.7 %
+Gemma 3 1B Q8_0         32768  q3_0/q3_0       0.2756   0.0931         79.9 % 89.4 %
+SmolLM2 1.7B Q8_0        8192  q8_0/q8_0       0.0015   0.0013         97.4 % 96.8 %
+SmolLM2 1.7B Q8_0        8192  q4_0/q4_0       0.0348   0.0239         90.4 % 91.6 %
+SmolLM2 1.7B Q8_0        8192  q4_0/q3_0       0.0516   0.0368         89.4 % 91.0 %
+SmolLM2 1.7B Q8_0        8192  q3_0/q3_0       0.1789   0.1225         81.5 % 84.4 %
+Qwen2.5 1.5B Q8_0       32768  q8_0/q8_0       0.0023   0.0014         97.2 % 98.3 %
+Qwen2.5 1.5B Q8_0       32768  q4_0/q4_0       6.2231   0.0127          3.9 % 94.3 %
+Qwen2.5 1.5B Q8_0       32768  q4_0/q3_0       6.2336   0.0360          4.3 % 92.0 %
+Qwen2.5 1.5B Q8_0       32768  q3_0/q3_0       7.6315   0.0777          2.0 % 87.3 %
+Qwen3 8B Q4_K_M         32768  q8_0/q8_0       0.0037   0.0041         97.7 % 97.6 %
+Qwen3 8B Q4_K_M         32768  q4_0/q4_0       0.0301   0.0135         93.4 % 96.2 %
+Qwen3 8B Q4_K_M         32768  q4_0/q3_0       0.0346   0.0288         93.0 % 95.1 %
+Qwen3 8B Q4_K_M         32768  q3_0/q3_0       0.2368   0.0338         82.3 % 92.2 %
+Qwen2.5 7B Q4_K_M       32768  q8_0/q8_0       0.0070   0.0052         96.6 % 96.9 %
+Qwen2.5 7B Q4_K_M       32768  q4_0/q4_0       6.2164   0.0185          7.7 % 94.9 %
+Qwen2.5 7B Q4_K_M       32768  q4_0/q3_0       6.0088   0.0350          7.9 % 94.0 %
+Qwen2.5 7B Q4_K_M       32768  q3_0/q3_0       7.0273   0.0733          3.3 % 88.3 %
+Mistral 7B Q4_K_M       32768  q8_0/q8_0       0.0011   0.0011         98.3 % 98.8 %
+Mistral 7B Q4_K_M       32768  q4_0/q4_0       0.0124   0.0067         95.5 % 96.8 %
+Mistral 7B Q4_K_M       32768  q4_0/q3_0       0.0149   0.0116         95.4 % 95.7 %
+Mistral 7B Q4_K_M       32768  q3_0/q3_0       0.0409   0.0256         93.2 % 93.2 %
