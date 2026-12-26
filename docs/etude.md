@@ -53,8 +53,10 @@ Qualité de la prédiction (AUC : 0,5 = hasard, 1 = parfait), chaque exemple ét
 |---|---|---|
 | 14 Go, graines 1 / 2 / 3 | 0,717 / 0,671 / 0,684 | 0,691 / 0,645 / 0,640 |
 | 16 Go, graines 4 / 5 / 6 | 0,642 / 0,622 / 0,603 | 0,595 / 0,595 / 0,575 |
+| 32 Go avec 16 Go de RAM, graines 1 / 2, essais très courts | 0,651 / 0,680 | 0,753 / 0,674 |
 
-Avantage constant mais petit. Sans pré-entraînement, l'IA faisait un peu *moins* bien que l'ancienneté.
+Avec 8 Go de RAM, l'avantage est constant mais petit. Avec 16 Go, il n'y en a pas : l'IA fait moins bien dans un essai et jeu égal dans
+l'autre (relevé avant la relecture complète des pages, qui fausserait la mesure). Le modèle livré a été pré-entraîné avec 8 Go seulement. Sans pré-entraînement, l'IA faisait un peu *moins* bien que l'ancienneté.
 
 La **compressibilité**, elle, n'est pas prédite : compresser 2 pages témoins prend quelques microsecondes et donne la réponse.
 
@@ -80,7 +82,7 @@ Baobab ne touche jamais aux données : une erreur du modèle coûte du temps, ja
 
 ## 5. Suite, par ordre d'intérêt
 
-1. Mesurer sur un vrai PC de 8 Go, avec zstd dans zram et de vraies applications.
+1. Mesurer sur un vrai PC de 8 Go, avec zstd dans zram et de vraies applications. Refaire les essais de fluidité avec 16 Go.
 2. zram à deux niveaux : lz4 pour ce qui va resservir, zstd pour le reste, au choix du modèle.
 3. Réduire le coût processeur (DAMON surtout) et couper le modèle quand il n'aide pas.
 4. Windows : la compression y est interne au système et sans réglage fin documenté à ma connaissance. À étudier avant toute promesse.

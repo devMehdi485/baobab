@@ -4,7 +4,7 @@ Faire tenir plus de choses dans la mémoire d'un PC. Trois outils, à utiliser e
 
 | Mémoire | Outil | Ce qu'il fait | Mesuré |
 |---|---|---|---|
-| **Mémoire vive (RAM)** | `baobab` | Compresse la RAM en direct ; un petit réseau de neurones choisit quoi compresser. | 16 Go de données tiennent dans 8 Go. |
+| **Mémoire vive (RAM)** | `baobab` | Compresse la RAM en direct ; un petit réseau de neurones choisit quoi compresser. | 16 Go de données tiennent dans 8 Go, et 32 Go dans 16 Go. |
 | **Mémoire vidéo, modèles d'IA** | `vram/baobab-vram` | Compresse la mémoire de conversation (cache KV) des grands modèles, sur la carte graphique elle-même. | Cache réduit à un quart, 90 à 96 % des mots inchangés. |
 | **Mémoire vidéo, jeux** | `jeux/` | Limite les textures des jeux, surtout Unreal Engine. | Textures d'une démo Unreal 4 : de 1 819 à 362 Mio. |
 
@@ -82,12 +82,27 @@ Avec **16 Go de données dans 8 Go** (moyenne de 3 scénarios absents de l'entra
 
 Intégrité : les 4 194 304 pages relues après un essai à 16 Go sont intactes.
 
+**Avec 16 Go de RAM, 32 Go de données tiennent aussi**, sans rien régler. Un essai court par colonne, même scénario,
+5 secondes d'utilisation :
+
+| 32 Go de données dans 16 Go | zram seul | Baobab, IA |
+|---|---|---|
+| Remplir les 32 Go | 46,5 s | **37,0 s** |
+| Revenir sur une application, moyenne de 4 bascules | 56 ms | 43 ms |
+| Mémoire encore disponible | 86 Mo | 534 Mo |
+| Processeur utilisé, en cœurs | **0,16** | 0,61 |
+
+Un second essai avec Baobab a relu les 8 388 608 pages : toutes sont intactes. C'est assez pour dire que ça tient, pas pour juger la
+fluidité. L'IA n'y prédit pas mieux que la règle simple ([docs/etude.md](docs/etude.md)).
+Données brutes : [results/v2-32go.jsonl](results/v2-32go.jsonl).
+
 À savoir avant d'y croire trop :
 
 - **L'essentiel du gain vient de zram, pas de l'IA.** L'IA retire environ 20 % du temps de bascule, et coûte 0,2 cœur.
 - **À 14 Go, Baobab est moins bon que zram seul** : 8,2 ms contre 5,6 ms (version 1). La version actuelle, corrigée
   pour n'agir que pendant les montées de charge, n'a été réessayée à 14 Go que sur un scénario : 12,1 ms contre 9,3 ms.
-- **16 Go est la limite, pas une zone de confort** : il ne restait que quelques dizaines de Mo disponibles.
+- **Le double de la RAM est la limite, pas une zone de confort** : avec 16 Go de données dans 8 Go, il ne restait que quelques dizaines de Mo
+  disponibles. Au-delà de 32 Go dans 16 Go, rien n'a été essayé.
 - Le taux (≈ 2,4) dépend du contenu. Photos, vidéos et données chiffrées ne se compressent pas.
 - Le banc simule un bureau avec de vraies pages mémoire (Chromium, Node, Python) et 15 % de données incompressibles,
   mais les pages web et les gestes de l'utilisateur sont fabriqués. Trois scénarios, c'est peu.
@@ -120,4 +135,7 @@ sudo study/corpus/capturer.sh /tmp/corpus
 study/codecs /tmp/corpus/chromium.bin /tmp/corpus/node.bin /tmp/corpus/python.bin
 sudo bench/matrice.sh /tmp/corpus/corpus.bin modeles/bureau.model results/essai.jsonl   # ~15 min
 python3 bench/resume.py results/essai.jsonl
+
+cp modeles/bureau.model /tmp/essai.model    # copie : un essai modifie le modèle
+sudo env VERIF=100 bench/essai.sh ia 16384 32768 5 2 /tmp/corpus/corpus.bin /tmp/essai.model   # 32 Go dans 16 Go, 2 min
 ```
