@@ -1,0 +1,342 @@
+Le baobab garde l'eau comme d'autres arbres gardent l'ombre. Pendant la saison des pluies, son tronc se gonfle et peut stocker plusieurs dizaines de milliers de litres ; pendant la saison sèche, il se resserre peu à peu, jusqu'à perdre quelques centimètres de tour. Les villageois le savent bien : on suspend des ruches à ses branches, on récolte son écorce sans le tuer, on fait une boisson acidulée avec la pulpe de ses fruits. Certains troncs creux ont servi de grenier, d'abri pour la nuit, et même, dit-on, de prison ou de bureau de poste.
+
+Awa arriva au pied de l'arbre un peu avant midi. Elle posa son vélo, but une gorgée d'eau et sortit de son sac le carnet où elle notait tout : la hauteur des branches, le nombre de fruits, les noms gravés dans l'écorce. « Tu mesures encore le vieux ? » demanda Moussa en riant. Elle répondit que oui, que quelqu'un devait bien le faire, et que dans cinquante ans on serait content d'avoir ces chiffres. Il haussa les épaules, mais il tint quand même l'autre bout du mètre ruban. Vingt-deux mètres et trente centimètres. L'année d'avant, c'était vingt-deux mètres et dix-huit.
+
+The harbour was quiet when the last ferry came in. Three passengers stepped off: a teacher carrying a box of books, a boy with a football under his arm, and an old man who had not seen the island for thirty years. He stood for a while on the wet planks and looked at the row of houses above the beach. Most of them had been painted since his time, but the third one from the left still had its green door, and he found that he could remember the exact sound it made when it closed.
+
+Memory is never a perfect record. What we keep is a sketch, and each time we return to it we redraw a few lines. A computer does something similar when it runs out of space: it cannot store every number exactly, so it rounds them, and hopes that the rounding will not change the answer. The difficult part is to know which numbers matter. If a single value is a hundred times larger than its neighbours, and if all of them share the same ruler, then the small ones are measured in units that are far too coarse. Subtract the large value first, and the ruler becomes useful again.
+
+def merge(a, b):
+    """Merge two sorted lists into one sorted list."""
+    out, i, j = [], 0, 0
+    while i < len(a) and j < len(b):
+        if a[i] <= b[j]:
+            out.append(a[i]); i += 1
+        else:
+            out.append(b[j]); j += 1
+    return out + a[i:] + b[j:]
+
+SELECT client, COUNT(*) AS commandes, SUM(montant) AS total
+FROM ventes WHERE annee = 2025 GROUP BY client HAVING SUM(montant) > 1000 ORDER BY total DESC;
+
+{"nom": "essai", "version": 3, "options": {"taille": [1280, 720], "plein_ecran": false}, "langues": ["fr", "en", "wo"]}
+
+Recette pour quatre personnes : 300 g de lentilles, deux carottes, un oignon, une gousse d'ail, une feuille de laurier, 1 litre d'eau. Rincez les lentilles, coupez les légumes en petits dés, faites revenir l'oignon cinq minutes à feu doux, puis ajoutez le reste. Laissez cuire vingt-cinq minutes. Salez seulement à la fin, sinon les lentilles restent dures. Servez avec une cuillère de moutarde et du persil.
+
+Question : un train part de Lyon à 14 h 05 et roule à 180 km/h ; un autre part de Paris, à 465 km, vingt minutes plus tard, à 240 km/h. À quelle heure se croisent-ils ? Réponse : quand le second part, le premier a parcouru 60 km, il reste donc 405 km. Ils se rapprochent à 420 km/h, soit environ 58 minutes. Ils se croisent vers 15 h 23.
+
+Q: What is the difference between a virus and a bacterium?
+A: A bacterium is a living cell that can grow and divide on its own. A virus is much smaller; it needs to enter a cell and use its machinery to make copies of itself. That is why antibiotics, which attack bacterial cells, have no effect on viruses.
+
+Q: Why is the sky blue?
+A: Air scatters short wavelengths more strongly than long ones, so blue light reaches our eyes from every direction, while red light mostly travels straight. At sunset the path through the air is longer, most of the blue has been scattered away, and the remaining light looks orange.
+
+urn {8, 4, 4};
+    if (f >= VK_FORMAT_ETC2_R8G8B8A8_UNORM_BLOCK && f <= VK_FORMAT_EAC_R11G11_SNORM_BLOCK) return {16, 4, 4};
+    if (f >= VK_FORMAT_ASTC_4x4_UNORM_BLOCK && f <= VK_FORMAT_ASTC_12x12_SRGB_BLOCK) {
+        static const uint8_t d[14][2] = {{4,4},{5,4},{5,5},{6,5},{6,6},{8,5},{8,6},{8,8},{10,5},{10,6},{10,8},{10,10},{12,10},{12,12}};
+        const auto & x = d[(f - VK_FORMAT_ASTC_4x4_UNORM_BLOCK)/2];
+        return {16, x[0], x[1]};
+    }
+    return {0, 0, 0};
+}
+
+// octets des niveaux [debut, mipLevels[ d'une texture compressée
+uint64_t octets(const VkImageCreateInfo & c, uint32_t debut) {
+    const Bloc b = bloc(c.format);
+    uint64_t s = 0;
+    for (uint32_t k = debut; k < c.mipLevels; k++) {
+        const uint64_t l = std::max(1u, c.extent.width >> k), h = std::max(1u, c.extent.height >> k);
+        s += (l + b.l - 1)/b.l * ((h + b.h - 1)/b.h) * b.octets;
+    }
+    return s*c.arrayLayers;
+}
+
+// textures simples, remplies par des copies et lues par les shaders ; au moindre doute (cube, creuse, partagée...) on n'y touche pas
+bool reductible(const VkImageCreateInfo & c) {
+    const VkImageUsageFlags usages = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    const VkImageCreateFlags drapeaux = VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT |
+                                        VK_IMAGE_CREATE_BLOCK_TEXEL_VIEW_COMPATIBLE_BIT | VK_IMAGE_CREATE_ALIAS_BIT;
+    if (c.imageType != VK_IMAGE_TYPE_2D || c.samples != VK_SAMPLE_COUNT_1_BIT || c.tiling != VK_IMAGE_TILING_OPTIMAL ||
+        c.mipLevels < 2 || !bloc(c.format).octets || (c.usage & ~usages) || (c.flags & ~drapeaux)) {
+        return false;
+    }
+    for (auto * p = (const VkBaseInStructure *) c.pNext; p; p = p->pNext) {
+        if (p->sType != VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO) return false;
+    }
+    return true;
+}
+
+// nombre de niveaux à retirer ; 0 si la chaîne ne descend pas jusqu'à S (la règle ne pourrait pas être respectée)
+uint32_t niveaux_retires(const VkImageCreateInfo & c, uint32_t S) {
+    uint32_t r = 0;
+    while (r < c.mipLevels && std::max(c.extent.width >> r, c.extent.height >> r) > S) r++;
+    return r < c.mipLevels ? r : 0;
+}
+
+#define FONCTIONS(X) \
+    X(DestroyDevice) X(AllocateMemory) X(FreeMemory) X(CreateImage) X(DestroyImage) X(CreateImageView) \
+    X(GetDeviceImageMemoryRequirements) X(GetDeviceImageMemoryRequirementsKHR) \
+    X(CmdCopyImage) X(CmdCopyImage2) X(CmdCopyImage2KHR) X(CmdBlitImage) X(CmdBlitImage2) X(CmdBlitImage2KHR) \
+    X(CmdCopyBufferToImage) X(CmdCopyBufferToImage2) X(CmdCopyBufferToImage2KHR) \
+    X(CmdCopyImageToBuffer) X(CmdCopyImageToBuffer2) X(CmdCopyImageToBuffer2KHR) \
+    X(CmdPipelineBarrier) X(CmdPipelineBarrier2) X(CmdPipelineBarrier2KHR) \
+    X(CmdWaitEvents) X(CmdWaitEvents2) X(CmdWaitEvents2KHR) X(CmdSetEvent2) X(CmdSetEvent2KHR)
+
+struct Instance {
+    VkInstance h;
+    PFN_vkGetInstanceProcAddr gipa;
+    PFN_vkDestroyInstance DestroyInstance;
+    PFN_vkGetPhysicalDeviceMemoryProperties GetPhysicalDeviceMemoryProperties;
+    PFN_vkEnumerateDeviceExtensionProperties EnumerateDeviceExtensionProperties;
+};
+
+struct Peripherique {
+    PFN_vkGetDeviceProcAddr gdpa = nullptr;
+#define X(n) PFN_vk##n n = nullptr;
+    FONCTIONS(X)
+#undef X
+    VkPhysicalDeviceMemoryProperties mem{};
+
+    std::atomic<uint32_t> S{ILLIMITE};
+    bool     automatique = false;
+    uint64_t budget = 0;
+
+    std::shared_mutex m;
+    std::unordered_map<VkImage, uint32_t> retires;        // textures réduites -> niveaux retirés
+    struct Compte { uint64_t demande, reel; };
+    std::unordered_map<VkImage, Compte> comptes;          // textures compressées
+    std::unordered_map<VkDeviceMemory, uint64_t> memoire; // allocations en mémoire vidéo
+    std::atomic<uint32_t> n_reduites{0}, incidents{0};
+    uint64_t demande = 0, reel = 0, pic_demande = 0, pic_reel = 0, n_textures = 0, n_vues_reduites = 0;
+    std::atomic<uint64_t> video{0}, pic_video{0};
+
+    const char * chemin = getenv("BAOBAB_JOURNAL");
+    std::mutex m_journal;
+    std::chrono::steady_clock::time_point debut = std::chrono::steady_clock::now(), ecrit{};
+
+    // limite courante ; en automatique elle baisse avec le remplissage du budget, sans jamais remonter
+    uint32_t limite() {
+        if (automatique) {
+            const double t = (double) video/budget;
+            const uint32_t s = t > 0.95 ? 512 : t > 0.85 ? 1024 : t > 0.65 ? 2048 : ILLIMITE;
+            uint32_t a = S.load();
+            while (s < a && !S.compare_exchange_weak(a, s)) {}
+        }
+        return S.load();
+    }
+
+    uint32_t reduit(VkImageCreateInfo & c) {
+        if (!reductible(c)) return 0;
+        const uint32_t r = niveaux_retires(c, limite());
+        c.extent.width  = std::max(1u, c.extent.width  >> r);
+        c.extent.height = std::max(1u, c.extent.height >> r);
+        c.mipLevels -= r;
+        return r;
+    }
+
+    uint32_t niveaux(VkImage i) {
+        if (!n_reduites) return 0;
+        std::shared_lock<std::shared_mutex> v(m);
+        const auto it = retires.find(i);
+        return it == retires.end() ? 0 : it->second;
+    }
+
+    void journal(bool force) {
+        if (!chemin) return;
+        std::lock_guard<std::mutex> v(m_journal);
+        const auto t = std::chrono::steady_clock::now();
+        if (!force && t - ecrit < std::chrono::seconds(1)) return;
+        ecrit = t;
+        FILE * f = fopen(chemin, "w");
+        if (!f) return;
+        std::shared_lock<std::shared_mutex> w(m);
+        const double M = 1048576.0;
+        fprintf(f, "secondes %.1f\nlimite_px %u\ntextures_compressees %llu\ntextures_reduites %llu\n", std::chrono::duration<double>(t - debut).count(),
+                S == ILLIMITE ? 0 : S.load(), (unsigned long long) n_textures, (unsigned long long) n_vues_reduites);
+        fprintf(f, "textures_demandees_Mio %.1f\ntextures_reelles_Mio %.1f\npic_textures_demandees_Mio %.1f\npic_textures_reelles_Mio %.1f\n",
+                demande/M, reel/M, pic_demande/M, pic_reel/M);
+        fprintf(f, "memoire_video_Mio %.1f\npic_memoire_video_Mio %.1f\ncopies_impossibles %u\n", video/M, pic_video/M, incidents.load());
+        fclose(f);
+    }
+};
+
+std::shared_mutex g_m;
+std::unordered_map<void *, Instance> g_inst;
+std::unordered_map<void *, std::unique_ptr<Peripherique>> g_peri;
+
+void * cle(const void * h) { return *(void * const *) h; }
+
+Peripherique & peri(const void * h) {
+    std::shared_lock<std::shared_mutex> v(g_m);
+    return *g_peri.at(cle(h));
+}
+
+Instance inst(const void * h) {
+    std::shared_lock<std::shared_mutex> v(g_m);
+    return g_inst.at(cle(h));
+}
+
+// décale une plage de niveaux ; faux s'il n'en reste rien
+bool decale(VkImageSubresourceRange & p, uint32_t r) {
+    if (p.baseMipLevel >= r) { p.baseMipLevel -= r; return true; }
+    if (p.levelCount != VK_REMAINING_MIP_LEVELS) {
+        const uint32_t fin = p.baseMipLevel + p.levelCount;
+        if (fin <= r) return false;
+        p.levelCount = fin - r;
+    }
+    p.baseMipLevel = 0;
+    return true;
+}
+
+// ---- mémoire et images
+
+VKAPI_ATTR VkResult VKAPI_CALL AllocateMemory(VkDevice h, const VkMemoryAllocateInfo * a, const VkAllocationCallbacks * cb, VkDeviceMemory * out) {
+    auto & d = peri(h);
+    const VkResult r = d.AllocateMemory(h, a, cb, out);
+    if (r == VK_SUCCESS && (d.mem.memoryHeaps[d.mem.memoryTypes[a->memoryTypeIndex].heapIndex].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)) {
+        const uint64_t v = d.video += a->allocationSize;
+        uint64_t p = d.pic_video;
+        while (v > p && !d.pic_video.compare_exchange_weak(p, v)) {}
+        std::unique_lock<std::shared_mutex> w(d.m);
+        d.memoire[*out] = a->allocationSize;
+    }
+    d.journal(false);
+    return r;
+}
+
+VKAPI_ATTR void VKAPI_CALL FreeMemory(VkDevice h, VkDeviceMemory m, const VkAllocationCallbacks * cb) {
+    auto & d = peri(h);
+    {
+        std::unique_lock<std::shared_mutex> w(d.m);
+        const auto it = d.memoire.find(m);
+        if (it != d.memoire.end()) { d.video -= it->second; d.memoire.erase(it); }
+    }
+    d.FreeMemory(h, m, cb);
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL CreateImage(VkDevice h, const VkImageCreateInfo * ci, const VkAllocationCallbacks * cb, VkImage * out) {
+    auto & d = peri(h);
+    VkImageCreateInfo c = *ci;
+    const uint32_t r = d.reduit(c);
+    const VkResult res = d.CreateImage(h, &c, cb, out);
+    if (res == VK_SUCCESS && bloc(ci->format).octets) {
+        std::unique_lock<std::shared_mutex> w(d.m);
+        const Peripherique::Compte n{octets(*ci, 0), octets(*ci, r)};
+        if (r) { d.retires[*out] = r; d.n_reduites++; d.n_vues_reduites++; }
+        d.comptes[*out] = n;
+        d.n_textures++;
+        d.demande += n.demande; d.reel += n.reel;
+        d.pic_demande = std::max(d.pic_demande, d.demande);
+        d.pic_reel    = std::max(d.pic_reel,    d.reel);
+    }
+    return res;
+}
+
+VKAPI_ATTR void VKAPI_CALL DestroyImage(VkDevice h, VkImage i, const VkAllocationCallbacks * cb) {
+    auto & d = peri(h);
+    {   // avant l'appel : le pilote peut réattribuer aussitôt la même poignée à une autre image
+        std::unique_lock<std::shared_mutex> w(d.m);
+        const auto it = d.comptes.find(i);
+        if (it != d.comptes.end()) {
+            d.demande -= it->second.demande; d.reel -= it->second.reel;
+            d.comptes.erase(it);
+            if (d.retires.erase(i)) d.n_reduites--;
+        }
+    }
+    d.DestroyImage(h, i, cb);
+}
+
+template <class F> void besoins(F bas, VkDevice h, const VkDeviceImageMemoryRequirements * p, VkMemoryRequirements2 * out) {
+    VkImageCreateInfo c = *p->pCreateInfo;
+    peri(h).reduit(c);
+    VkDeviceImageMemoryRequirements q = *p;
+    q.pCreateInfo = &c;
+    bas(h, &q, out);
+}
+VKAPI_ATTR void VKAPI_CALL GetDeviceImageMemoryRequirements(VkDevice h, const VkDeviceImageMemoryRequirements * p, VkMemoryRequirements2 * o) { besoins(peri(h).GetDeviceImageMemoryRequirements, h, p, o); }
+VKAPI_ATTR void VKAPI_CALL GetDeviceImageMemoryRequirementsKHR(VkDevice h, const VkDeviceImageMemoryRequirements * p, VkMemoryRequirements2 * o) { besoins(peri(h).GetDeviceImageMemoryRequirementsKHR, h, p, o); }
+
+VKAPI_ATTR VkResult VKAPI_CALL CreateImageView(VkDevice h, const VkImageViewCreateInfo * ci, const VkAllocationCallbacks * cb, VkImageView * out) {
+    auto & d = peri(h);
+    const uint32_t r = d.niveaux(ci->image);
+    if (!r) return d.CreateImageView(h, ci, cb, out);
+    VkImageViewCreateInfo c = *ci;
+    if (!decale(c.subresourceRange, r)) { // vue sur un niveau retiré : on montre le plus fin de ceux qui restent
+        c.subresourceRange.baseMipLevel = 0;
+        c.subresourceRange.levelCount   = 1;
+    }
+    // le niveau minimal d'une vue est compté depuis le niveau 0 de l'image
+    VkImageViewMinLodCreateInfoEXT * lod = nullptr;
+    for (auto * p = (VkBaseOutStructure *) c.pNext; p; p = p->pNext) {
+        if (p->sType == VK_STRUCTURE_TYPE_IMAGE_VIEW_MIN_LOD_CREATE_INFO_EXT) lod = (VkImageViewMinLodCreateInfoEXT *) p;
+    }
+    const float avant = lod ? lod->minLod : 0.0f;
+    if (lod) lod->minLod = std::max(0.0f, avant - r);
+    const VkResult res = d.CreateImageView(h, &c, cb, out);
+    if (lod) lod->minLod = avant;
+    return res;
+}
+
+// ---- copies : les versions 1 et 2 des structures ont les mêmes noms de champs
+
+template <class R> const R * tampon(Peripherique & d, VkImage i, bool vers_image, uint32_t & n, const R * p, std::vector<R> & v) {
+    const uint32_t r = d.niveaux(i);
+    if (!r) return p;
+    for (uint32_t k = 0; k < n; k++) {
+        if (p[k].imageSubresource.mipLevel < r) { if (!vers_image) d.incidents++; continue; }
+        v.push_back(p[k]);
+        v.back().imageSubresource.mipLevel -= r;
+    }
+    n = (uint32_t) v.size();
+    return v.data();
+}
+
+template <class R> const R * entre_images(Peripherique & d, VkImage src, VkImage dst, uint32_t & n, const R * p, std::vector<R> & v) {
+    const uint32_t rs = d.niveaux(src), rd = d.niveaux(dst);
+    if (!rs && !rd) return p;
+    for (uint32_t k = 0; k < n; k++) {
+        if (p[k].dstSubresource.mipLevel < rd) continue;
+        if (p[k].srcSubresource.mipLevel < rs) { d.incidents++; continue; }
+        v.push_back(p[k]);
+        v.back().srcSubresource.mipLevel -= rs;
+        v.back().dstSubresource.mipLevel -= rd;
+    }
+    n = (uint32_t) v.size();
+    return v.data();
+}
+
+// une texture compressée ne peut être que la source d'un blit ; un niveau retiré est remplacé par le plus fin qui reste
+template <class R> const R * agrandit(Peripherique & d, VkImage src, uint32_t n, const R * p, std::vector<R> & v) {
+    const uint32_t r = d.niveaux(src);
+    if (!r) return p;
+    v.assign(p, p + n);
+    for (auto & x : v) {
+        uint32_t & k = x.srcSubresource.mipLevel;
+        if (k >= r) { k -= r; continue; }
+        for (auto & o : x.srcOffsets) {
+            const uint32_t e = r - k;
+            o.x = (o.x + (1 << e) - 1) >> e;
+            o.y = (o.y + (1 << e) - 1) >> e;
+        }
+        k = 0;
+    }
+    return v.data();
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdCopyBufferToImage(VkCommandBuffer c, VkBuffer b, VkImage i, VkImageLayout l, uint32_t n, const VkBufferImageCopy * p) {
+    auto & d = peri(c); std::vector<VkBufferImageCopy> v;
+    p = tampon(d, i, true, n, p, v);
+    if (n) d.CmdCopyBufferToImage(c, b, i, l, n, p);
+}
+VKAPI_ATTR void VKAPI_CALL CmdCopyImageToBuffer(VkCommandBuffer c, VkImage i, VkImageLayout l, VkBuffer b, uint32_t n, const VkBufferImageCopy * p) {
+    auto & d = peri(c); std::vector<VkBufferImageCopy> v;
+    p = tampon(d, i, false, n, p, v);
+    if (n) d.CmdCopyImageToBuffer(c, i, l, b, n, p);
+}
+VKAPI_ATTR void VKAPI_CALL CmdCopyImage(VkCommandBuffer c, VkImage s, VkImageLayout ls, VkImage t, VkImageLayout lt, uint32_t n, const VkImageCopy * p) {
+    auto & d = peri(c); std::vector<VkImageCopy> v;
+    p = entre_images(d, s, t, n, p, v);
+    if (n) d.CmdCopyImage(c, s, ls, t, lt, n, p);
+}
+VKAPI_ATTR void VKAPI_CALL CmdBlitImage(VkCommandBuffer c, VkImage s, VkImageLayout ls, VkImage t, VkImageLayout lt, uint32_t n, const VkI

@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Baobab, partie modèles d'IA : faire tenir un grand modèle dans moins de mémoire vidéo.
+
+  baobab-vram installer               télécharge llama.cpp, applique le correctif de Baobab et compile (10 à 20 min)
+  baobab-vram calibrer MODELE.gguf    apprend les réglages du cache pour ce modèle, puis mesure la qualité de chaque format
+  baobab-vram plan MODELE.gguf        montre ce qui tient dans la carte graphique, format par format
+  baobab-vram lancer MODELE.gguf      lance le modèle avec le meilleur format qui tient
+  baobab-vram vitesse MODELE.gguf     mesure la vitesse de chaque format sur cette machine
+"""
+import argparse, json, os, re, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+ICI = Path(__file__).resolve().parent
+DOSSIER = Path(os.environ.get('BAOBAB_DIR', Path.home()/'.local/share/baobab'))/'llama.cpp'
+DEPOT, VERSION, COMMIT = 'https://github.com/ggml-org/llama.cpp', 'b13719', '525dba5653262812d0a607e9ef1d81a9c74a2fee'
+FORMATS = [('f16', 'f16'), ('q8_0', 'q8_0'), ('q4_0', 'q4_0'), ('q4_0', 'q3_0'), ('q3_0', 'q3_0')]  # clés, valeurs : du plus fidèle au plus petit
+MARGE = 512  # Mio laissés libres sur la carte
+
+
+def fin(message):
+    sys.exit('baobab-vram : ' + message)
+
+
+def programme(nom):
+    nom += '.exe' if os.name == 'nt' else ''
+    for d in filter(None, (os.environ.get('BAOBAB_LLAMA'), DOSSIER/'build/bin/Release', DOSSIER/'build/bin')):
+        if (Path(d)/nom).exists():
+            return str(Path(d)/nom)
+    fin(f'{nom} introuvable. Lancez d\'abord : baobab-vram installer')
+
+
+def execute(cmd, env=None, lire=False):
+    r = subprocess.run([str(c) for c in cmd], env={**os.environ, **(env or {})}, text=True, encoding='utf-8', errors='replace', capture_output=lire)
+    if r.returncode:
+        fin('échec de ' + Path(str(cmd[0])).name + ('\n' + (r.stdout + r.stderr)[-2000:] if lire else ''))
+    return (r.stdout + r.stderr) if lire else ''
+
+
+def calibration(modele):
+    c = Path(modele).with_suffix('.bkv')
+    return {'LLAMA_KV_CALIB': str(c)} if c.exists() else {}
+
+
+def qualite(modele):
+    q = Path(modele).with_suffix('.qualite.json')
+    return json.loads(q.read_text(encoding='utf-8')) if q.exists() else {}
+
+
+def appareils():
+    s = execute([programme('llama-fit-params'), '--list-devices'], lire=True)
+    return [(n, d, int(t), int(l)) for n, d, t, l in re.findall(r'^\s+(\S+): (.*) \((\d+) MiB, (\d+) MiB free\)', s, re.M)]
+
+
+def installer(a):
+    for outil in ('git', 'cmake'):
+        if not shutil.which(outil):
+            fin(f'{outil} manque. Sous Debian ou Ubuntu : sudo apt install git cmake build-essential libvulkan-dev glslc spirv-headers')
+    if not DOSSIER.exists():
+        execute(['git', '-c', 'core.autocrlf=false', 'clone', '--depth', '1', '--branch', VERSION, DEPOT, DOSSIER])
+    git = ['git', '-C', DOSSIER]
+    if execute(git + ['rev-parse', 'HEAD'], lire=True).strip() != COMMIT:
+        fin(f'{DOSSIER} ne contient pas la version {VERSION} de llama.cpp')
+    execute(git + ['checkout', '-q', '-f', 'HEAD'])
+    execute(git + ['clean', '-q', '-f', 'src', 'ggml', 'common'])
+    execute(git + ['apply', ICI/f'llama.cpp-{VERSION}.patch'])
+    vulkan = bool(shutil.which('glslc')) and not a.cpu
+    if not vulkan:
+        print('Compilation sans carte graphique' + ('' if a.cpu else ' : glslc (outils Vulkan) est absent'))
+    execute(['cmake', '-S', DOSSIER, '-B', DOSSIER/'build', '-DCMAKE_BUILD_TYPE=Release', f'-DGGML_VULKAN={"ON" if vulkan else "OFF"}', '-DLLAMA_BUILD_TESTS=OFF'])
+    execute(['cmake', '--build', DOSSIER/'build', '--config', 'Release', '-j', str(os.cpu_count()), '--target',
+             'llama-server', 'llama-cli', 'llama-perplexity', 'llama-fit-params', 'llama-bench'])
+    print('Installé dans', DOSSIER)
+    for n, d, t, l in appareils():
+        print(f'Carte graphique vue : {d}, {t} Mio dont {l} libres')
+
+
+def calibrer(a):
+    perp, bkv = programme('llama-perplexity'), a.modele.with_suffix('.bkv')
+    base = [perp, '-m', a.modele, '-fa', 'on', '--no-warmup'] + a.options
+    print(f'Apprentissage pour un contexte de {a.ctx} jetons...', flush=True)
+    neuf = bkv.with_suffix('.bkv.neuf')
+    neuf.unlink(missing_ok=True)
+    with tempfile.TemporaryDirectory() as t:
+        double = Path(t)/'texte.txt'  # lu deux fois, à des endroits différents du contexte
+        double.write_text(2*a.texte.read_text(encoding='utf-8'), encoding='utf-8')
+        execute(base + ['-c', 2048, '-b', 2048, '-ub', 2048, '-f', double, '--chunks', 6], {'LLAMA_KV_CALIB_OUT': str(neuf), 'LLAMA_KV_CALIB_CTX': str(a.ctx)}, lire=True)
+        if not neuf.exists():
+            fin('rien appris : l\'architecture de ce modèle n\'est pas gérée')
+        neuf.replace(bkv)
+        print('Écrit :', bkv)
+        if a.sans_mesure:
+            return
+        print('Qualité de chaque format, sur un texte absent de l\'apprentissage (référence : cache f16)', flush=True)
+        mesure = base + ['-c', 2048, '-b', 2048, '-f', a.controle, '--chunks', 1, '--kl-divergence-base', Path(t)/'reference.kld']
+        execute(mesure, lire=True)
+        q = {'ctx': a.ctx, 'formats': {}}
+        for k, v in FORMATS[1:]:
+            for cal in ([False, True] if a.comparer else [True]):
+                s = execute(mesure + ['--kl-divergence', '-ctk', k, '-ctv', v], calibration(a.modele) if cal else {}, lire=True)
+                e, m = re.search(r'^Mean *KLD: *([\d.]+)', s, re.M), re.search(r'^Same top p: *([\d.]+)', s, re.M)
+                if not e or not m:
+                    fin('mesure illisible\n' + s[-1500:])
+                print(f'  {k + "/" + v:10} {"calibré" if cal else "sans calibration":16} erreur {float(e[1]):.4f}, mot le plus probable inchangé {float(m[1]):.1f} %', flush=True)
+                if cal:
+                    q['formats'][f'{k},{v}'] = {'erreur': float(e[1]), 'inchange': float(m[1])}
+        a.modele.with_suffix('.qualite.json').write_text(json.dumps(q, indent=1), encoding='utf-8')
+
+
+def plan(a, affiche=True):
+    """Demande à llama.cpp la mémoire exacte de chaque format, sans charger le modèle, et renvoie le premier qui tient."""
+    cartes = appareils()
+    libre = a.vram*1024 if a.vram else sum(l for _, _, _, l in cartes) - MARGE
+    if not cartes and not a.vram:
+        fin('aucune carte graphique vue par llama.cpp ; précisez --vram pour simuler une carte')
+    cal, q = calibration(a.modele), qualite(a.modele).get('formats', {})
+    if affiche:
+        for _, d, t, l in cartes:
+            print(f'{d} : {t} Mio, dont {l} libres')
+        print(f'Limite retenue : {libre:.0f} Mio ; contexte demandé : {a.ctx} jetons\n')
+        print(f'{"cache":12}{"modèle":>8}{"cache":>8}{"calcul":>8}{"total":>8} Mio  tient ?  contexte max  mot inchangé')
+    choix = None
+    for k, v in FORMATS:
+        s = execute([programme('llama-fit-params'), '-m', a.modele, '-c', a.ctx, '-ngl', 999, '-fa', 'on', '-ctk', k, '-ctv', v, '-np', 1, '-fitp', 'on'] + a.options, lire=True)
+        lignes = [x for x in re.findall(r'^(\S+) (\d+) (\d+) (\d+) *$', s, re.M)]
+        lignes = [x for x in lignes if x[0] != 'Host'] or lignes
+        if not lignes:
+            fin('estimation illisible\n' + s[-1500:])
+        m, c, b = (sum(int(x[i]) for x in lignes) for i in (1, 2, 3))
+        if not cartes:
+            m = a.modele.stat().st_size >> 20  # sans carte, llama.cpp ne compte pas le modèle lu directement sur le disque
+        tient, ctx_max = m + c + b <= libre, int((libre - m - b)/max(c, 1)*a.ctx)//256*256
+        utilisable = cal or k in ('f16', 'q8_0')  # en 4 bits ou moins, seulement avec la calibration
+        if tient and utilisable and not choix:
+            choix = k, v
+        if affiche:
+            u = '100 %' if k == 'f16' else f'{q[f"{k},{v}"]["inchange"]:.1f} %' if f'{k},{v}' in q else 'à calibrer' if not utilisable else 'non mesuré'
+            print(f'{k + "/" + v:12}{m:8}{c:8}{b:8}{m + c + b:8}      {"oui" if tient else "non":8} {max(ctx_max, 0):11}  {u}')
+    if affiche:
+        print('\nChoix :', '/'.join(choix) if choix else 'rien ne tient en entier ; une partie du modèle sera calculée par le processeur, plus lentement')
+        if not cal:
+            print('Modèle non calibré : lancez « baobab-vram calibrer » pour utiliser les formats de 4 bits et moins.')
+    return choix
+
+
+def lancer(a):
+    choix, cal = plan(a), calibration(a.modele)
+    k, v = choix or (('q4_0', 'q3_0') if cal else ('q8_0', 'q8_0'))
+    appris = qualite(a.modele).get('ctx', a.ctx)
+    if cal and a.ctx > 1.5*appris:
+        print(f'Calibration apprise pour {appris} jetons seulement : relancez « calibrer --ctx {a.ctx} » pour garder la qualité.')
+    cmd = [programme('llama-cli' if a.terminal else 'llama-server'), '-m', a.modele, '-c', a.ctx, '-fa', 'on', '-ctk', k, '-ctv', v, '-np', 1]
+    cmd += ['-ngl', 999, '-fit', 'off'] if choix else ['-fit', 'on']
+    if not a.terminal:
+        print('\nOuvrez http://127.0.0.1:8080 dans le navigateur quand le modèle est chargé. Ctrl+C pour arrêter.')
+    try:
+        execute(cmd + a.options, cal if k != 'f16' else {})
+    except KeyboardInterrupt:
+        pass
+
+
+def vitesse(a):
+    cal = calibration(a.modele)
+    print(f'{"cache":12}{"lecture":>14}{"écriture":>14}   (jetons par seconde)')
+    for k, v in FORMATS:
+        s = execute([programme('llama-bench'), '-m', a.modele, '-ngl', 999, '-fa', 1, '-p', 1024, '-n', 64, '-r', 3, '-ctk', k, '-ctv', v, '-o', 'json'] + a.options, cal if k != 'f16' else {}, lire=True)
+        r = json.loads(s[s.index('['):s.rindex(']') + 1])
+        print(f'{k + "/" + v:12}{r[0]["avg_ts"]:14.1f}{r[1]["avg_ts"]:14.1f}', flush=True)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    s = p.add_subparsers(dest='action', required=True, metavar='ACTION')
+    x = s.add_parser('installer')
+    x.add_argument('--cpu', action='store_true', help='compiler sans carte graphique')
+    for nom in ('calibrer', 'plan', 'lancer', 'vitesse'):
+        x = s.add_parser(nom)
+        x.add_argument('modele', type=Path)
+        if nom != 'vitesse':
+            x.add_argument('--ctx', type=int, default=32768, help='longueur de contexte en jetons (défaut 32768, environ 50 pages)')
+        if nom in ('plan', 'lancer'):
+            x.add_argument('--vram', type=float, help='mémoire à ne pas dépasser, en Gio (défaut : ce qui est libre sur la carte)')
+        if nom == 'lancer':
+            x.add_argument('--terminal', action='store_true', help='discuter dans le terminal plutôt que dans le navigateur')
+        if nom == 'calibrer':
+            x.add_argument('--texte', type=Path, default=ICI/'textes/apprentissage.txt')
+            x.add_argument('--controle', type=Path, default=ICI/'textes/controle.txt')
+            x.add_argument('--comparer', action='store_true', help='mesurer aussi chaque format sans calibration')
+            x.add_argument('--sans-mesure', action='store_true', help='apprendre seulement')
+    a, a.options = p.parse_known_args()  # le reste est transmis à llama.cpp
+    if getattr(a, 'modele', None) and not a.modele.is_file():
+        fin(f'fichier introuvable : {a.modele}')
+    globals()[a.action](a)
+
+
+if __name__ == '__main__':
+    main()

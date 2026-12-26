@@ -4,3 +4,7 @@ study/codecs
 *.bin
 *.model
 __pycache__/
+/jeux/libbaobab_textures.so
+/jeux/essai
+/jeux/essai.*.num
+/jeux/essai.*.h
