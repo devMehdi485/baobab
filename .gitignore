@@ -1,0 +1,6 @@
+/baobab
+bench/bureau
+study/codecs
+*.bin
+*.model
+__pycache__/
