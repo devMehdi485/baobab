@@ -1,0 +1,14 @@
+{
+  "file_format_version": "1.2.0",
+  "layer": {
+    "name": "VK_LAYER_BAOBAB_textures",
+    "type": "GLOBAL",
+    "library_path": "./libbaobab_textures.so",
+    "api_version": "1.4.372",
+    "implementation_version": "1",
+    "description": "Baobab : reduit la memoire video occupee par les textures",
+    "functions": { "vkNegotiateLoaderLayerInterfaceVersion": "vkNegotiateLoaderLayerInterfaceVersion" },
+    "enable_environment": { "BAOBAB_TEXTURES": "1" },
+    "disable_environment": { "BAOBAB_TEXTURES_COUPE": "1" }
+  }
+}
