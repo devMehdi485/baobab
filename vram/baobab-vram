@@ -235,6 +235,8 @@ def plan(a, affiche=True):
 def port_libre():
     for p in range(8080, 8180):
         with socket.socket() as s:
+            if os.name == 'posix':  # après un arrêt récent, garder la même adresse : la page y range les conversations
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
                 s.bind(('127.0.0.1', p))
                 return p

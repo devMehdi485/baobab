@@ -17,7 +17,7 @@ Exemple : Qwen3 8B, poids en 4 bits (4,4 Gio), texte de 32 768 jetons.
 | Baobab : 3 bits | 0,9 Gio | 5,5 Gio |
 
 Vu autrement : sur une carte de 6 Gio, ce modèle passe d'environ 7 500 à 27 000 jetons de texte (calculé à partir de ces tailles,
-en laissant 0,5 Gio libre).
+en laissant 0,5 Gio libre, et si rien d'autre n'occupe la carte).
 
 ## 2. Ce qui existe déjà, et que Baobab réutilise
 
@@ -119,8 +119,8 @@ Il faut partir du modèle en 16 bits. Compter 4 minutes pour ce petit modèle, b
 - Une calibration vaut pour un modèle et une longueur de contexte. Une session sauvegardée ne peut être relue qu'avec
   la même calibration ; llama.cpp refuse les autres.
 - Certaines architectures ne sont pas gérées (clés et valeurs fusionnées, comme DeepSeek). L'outil le dit.
-- Sous Windows : compilé et essayé avec Wine, qui imite Windows sous Linux (calibration, carte graphique logicielle, discussion : mêmes
-  résultats). Jamais essayé sur un vrai PC Windows.
+- Sous Windows : compilé et essayé avec Wine, qui imite Windows sous Linux (calibration, carte graphique logicielle, discussion, modèle de
+  5 Go : mêmes résultats, aux arrondis près). Jamais essayé sur un vrai PC Windows.
 
 ## Sources
 

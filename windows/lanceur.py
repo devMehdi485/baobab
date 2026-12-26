@@ -38,6 +38,10 @@ def modele(fichier):
     subprocess.run([*outil, 'lancer', str(f)])
 
 
+def choisit(question, liste):
+    return liste[demande(question, lambda x: int(x) - 1 if x.isdigit() and 0 < int(x) <= len(liste) else None)]
+
+
 def nombre(x):
     try:
         return max(1.0, float(x.replace(',', '.')))
@@ -57,7 +61,7 @@ def jeux():
     print('Jeux en solo seulement : certains anti-triche refusent les réglages modifiés.\n')
     for i, nom in enumerate(noms, 1):
         print(f'  {i}. {nom}{"   (déjà allégé par Baobab)" if trouves[nom] else ""}')
-    nom = noms[demande('\nNuméro du jeu : ', lambda x: int(x) - 1 if x.isdigit() and 0 < int(x) <= len(noms) else None)]
+    nom = choisit('\nNuméro du jeu : ', noms)
     if trouves[nom] and demande('Tapez R pour remettre les réglages d\'origine, ou M pour les modifier : ', lambda x: x.upper() if x.upper() in ('R', 'M') else None) == 'R':
         a, fini = ['retirer', nom], f'C\'est fait : {nom} a retrouvé ses réglages d\'origine.'
     else:
@@ -65,10 +69,10 @@ def jeux():
             cartes = vram.appareils()
         except SystemExit:
             cartes = []
-        if cartes:
-            _, carte, taille, _ = max(cartes, key=lambda c: c[2])
-            print(f'Carte graphique : {carte}, {taille/1024:.0f} Gio')
-            v = taille/1024
+        for i, (_, carte, taille, _) in enumerate(cartes, 1):
+            print(f'  Carte graphique {i} : {carte}, {taille/1024:.0f} Gio')
+        if cartes:  # sur un portable, la carte intégrée annonce parfois plus de mémoire que celle qui sert aux jeux
+            v = (cartes[0] if len(cartes) == 1 else choisit('Numéro de la carte qui sert aux jeux : ', cartes))[2]/1024
         else:
             v = demande('Mémoire de votre carte graphique, en Gio (par exemple 8) : ', nombre)
         t = int(v*1024/4)

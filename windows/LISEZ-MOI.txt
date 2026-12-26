@@ -10,8 +10,9 @@ DISCUTER AVEC UN MODELE
 
 Fait tourner un grand modèle d'IA sur votre carte graphique (NVIDIA, AMD ou Intel) avec moins de mémoire vidéo.
 
-1. Téléchargez un modèle au format .gguf. Par exemple, pour une carte de 6 ou 8 Go, le fichier « Q4_K_M » (5 Go) de
-   https://huggingface.co/Qwen/Qwen3-8B-GGUF
+1. Téléchargez un modèle au format .gguf, par exemple le fichier « Q4_K_M » de l'une de ces pages :
+     carte de 8 Go et plus :   https://huggingface.co/Qwen/Qwen3-8B-GGUF   (5 Go)
+     carte de 4 à 6 Go :       https://huggingface.co/Qwen/Qwen3-4B-GGUF   (2,5 Go)
 2. Glissez ce fichier sur « Discuter avec un modele.bat ».
 
 La première fois, Baobab étudie le modèle pendant quelques minutes. Ensuite, la discussion s'ouvre dans le navigateur.

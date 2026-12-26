@@ -79,8 +79,14 @@ rm -rf "$z"/python/{include,libs,Lib/{ensurepip,idlelib,lib2to3,pydoc_data,site-
 cp -r "$ici/vram/baobab-vram" "$ici/vram/textes" "$z/baobab/vram/"
 cp "$ici/jeux/baobab-unreal" "$z/baobab/jeux/"
 cp "$ici/windows/lanceur.py" "$z/baobab/"
-cp "$src/LICENSE" "$z/licences/llama.cpp.txt"
-cp "$t/python/tools/LICENSE.txt" "$z/licences/python.txt"
+tiers=$t/build/vk-shaderc/_deps
+for x in "llama.cpp:$src/LICENSE" "json:$src/licenses/LICENSE-jsonhpp" "cpp-httplib:$src/vendor/cpp-httplib/LICENSE" "wuffs:$src/vendor/wuffs/LICENSE" \
+         "sha256:$src/vendor/hash/sha256/LICENSE" "rotate-bits:$src/vendor/hash/rotate-bits/LICENSE.md" "xxhash:$src/vendor/hash/xxhash/LICENSE" \
+         "shaderc:$tiers/shaderc-src/LICENSE" "glslang:$tiers/glslang-src/LICENSE.txt" "spirv-tools:$tiers/spirv-tools-src/LICENSE" \
+         "gcc:/usr/share/doc/gcc-mingw-w64-x86-64-posix-runtime/copyright" "mingw-w64:/usr/share/doc/mingw-w64-common/copyright" \
+         "python:$t/python/tools/LICENSE.txt"; do
+    cp "${x#*:}" "$z/licences/${x%%:*}.txt"
+done
 crlf() { sed 's/$/\r/' > "$z/$1"; }
 crlf LISEZ-MOI.txt < "$ici/windows/LISEZ-MOI.txt"
 for x in 'modele:Discuter avec un modele' 'jeux:Alleger un jeu Unreal'; do
