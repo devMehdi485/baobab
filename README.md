@@ -41,7 +41,7 @@ Méthode, mesures sur huit modèles et limites : [docs/vram.md](docs/vram.md).
 
 Dans un gros jeu, une bonne part de la mémoire vidéo sert aux textures en très haute définition, utiles seulement de très près. Baobab les
 limite, sans modifier le jeu. Sur un quartier de démonstration Unreal 4, garder les textures jusqu'à 1024 pixels fait passer la mémoire
-vidéo de 3,8 à 2,3 Gio, avec une image presque identique en 1280 × 720.
+vidéo d'environ 3,7 à 2,3 Gio, avec une image presque identique en 1280 × 720 (sauf de très près).
 
 ```sh
 python3 jeux/baobab-unreal lister                  # jeux Unreal, sous Windows ou Linux

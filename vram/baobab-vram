@@ -30,6 +30,10 @@ def programme(nom):
     fin(f'{nom} introuvable. Lancez d\'abord : baobab-vram installer')
 
 
+def page_web():
+    return bool(os.environ.get('BAOBAB_LLAMA')) or (DOSSIER/'build/ui/apps/chat/dist/index.html').exists()
+
+
 def execute(cmd, env=None, lire=False):
     r = subprocess.run([str(c) for c in cmd], env={**os.environ, **(env or {})}, text=True, encoding='utf-8', errors='replace', capture_output=lire)
     if r.returncode:
@@ -71,15 +75,20 @@ def installer(a):
     execute(['cmake', '--build', DOSSIER/'build', '--config', 'Release', '-j', str(os.cpu_count()), '--target',
              'llama-server', 'llama-cli', 'llama-perplexity', 'llama-fit-params', 'llama-bench', 'llama-imatrix', 'llama-quantize'])
     print('Installé dans', DOSSIER)
-    for n, d, t, l in appareils():
+    if not page_web():
+        print('La page web de discussion n\'a pas pu être téléchargée : « lancer » discutera dans le terminal. Relancez « installer » plus tard pour l\'avoir.')
+    cartes = appareils()
+    for n, d, t, l in cartes:
         print(f'Carte graphique vue : {d}, {t} Mio dont {l} libres')
+    if not cartes:
+        print('Aucune carte graphique vue : tout sera calculé par le processeur. Sous Linux, le pilote Vulkan est dans mesa-vulkan-drivers, ou dans le pilote NVIDIA.')
 
 
 def calibrer(a):
     contexte(a)
     perp, bkv = programme('llama-perplexity'), a.modele.with_suffix('.bkv')
     base = [perp, '-m', a.modele, '-fa', 'on', '--no-warmup'] + a.options
-    print(f'Apprentissage pour un contexte de {a.ctx} jetons...', flush=True)
+    print(f'Apprentissage pour un contexte de {a.ctx} jetons (de une à vingt minutes selon le modèle et la carte)...', flush=True)
     neuf = bkv.with_suffix('.bkv.neuf')
     neuf.unlink(missing_ok=True)
     with tempfile.TemporaryDirectory() as t:
@@ -109,9 +118,10 @@ def calibrer(a):
 
 
 def limite(a, cartes):
+    """Mémoire vidéo disponible, en Mio. À appeler après « estime », qui dit quelles cartes le modèle utilise."""
     if not cartes and not a.vram:
         fin('aucune carte graphique vue par llama.cpp ; précisez --vram pour simuler une carte')
-    return a.vram*1024 if a.vram else sum(l for _, _, _, l in cartes) - MARGE
+    return a.vram*1024 if a.vram else sum(l for n, _, _, l in cartes if n in a.utilisees) - MARGE
 
 
 def estime(a, k, v, cartes):
@@ -121,6 +131,7 @@ def estime(a, k, v, cartes):
     lignes = [x for x in lignes if x[0] != 'Host'] or lignes
     if not lignes:
         fin('estimation illisible\n' + s[-1500:])
+    a.utilisees = {x[0] for x in lignes}  # avec une vraie carte, llama.cpp laisse de côté le circuit graphique du processeur
     m, c, b = (sum(int(x[i]) for x in lignes) for i in (1, 2, 3))
     if (k, v) == ('f16', 'f16'):
         a.tampon = c//a.couches
@@ -168,16 +179,18 @@ def plan(a, affiche=True):
     """Affiche ce que prend chaque format et renvoie le premier qui tient."""
     contexte(a)
     cartes = appareils()
+    memoire = {f: estime(a, *f, cartes) for f in FORMATS}
     libre = limite(a, cartes)
     cal, q = calibration(a.modele), qualite(a.modele).get('formats', {})
     if affiche:
-        for _, d, t, l in cartes:
-            print(f'{d} : {t} Mio, dont {l} libres')
+        for n, d, t, l in cartes:
+            if n in a.utilisees:
+                print(f'{d} : {t} Mio, dont {l} libres')
         print(f'Limite retenue : {libre:.0f} Mio ; contexte demandé : {a.ctx} jetons\n')
         print(f'{"cache":12}{"modèle":>8}{"cache":>8}{"calcul":>8}{"total":>8} Mio  tient ?  contexte max  mot inchangé')
     choix = None
     for k, v in FORMATS:
-        m, c, b = estime(a, k, v, cartes)
+        m, c, b = memoire[k, v]
         tient, ctx_max = m + c + b <= libre, min(a.maximum, int((libre - m - b)/max(c, 1)*a.ctx)//256*256)
         utilisable = cal or k in ('f16', 'q8_0')  # en 4 bits ou moins, seulement avec la calibration
         if tient and utilisable and not choix:
@@ -198,11 +211,15 @@ def lancer(a):
     appris = qualite(a.modele).get('ctx', a.ctx)
     if cal and a.ctx > 1.5*appris:
         print(f'Calibration apprise pour {appris} jetons seulement : relancez « calibrer --ctx {a.ctx} » pour garder la qualité.')
+    if not a.terminal and not page_web():
+        print('Page web absente de l\'installation : discussion dans le terminal.')
+        a.terminal = True
     cmd = [programme('llama-cli' if a.terminal else 'llama-server'), '-m', a.modele, '-c', a.ctx, '-fa', 'on', '-ctk', k, '-ctv', v, '-np', 1,
            '-cram', 1024]  # par défaut, llama.cpp garde jusqu'à 8 Gio d'anciennes conversations en mémoire centrale
     cmd += ['-ngl', 999, '-fit', 'off'] if choix else ['-fit', 'on']
     if not a.terminal:
-        print('\nOuvrez http://127.0.0.1:8080 dans le navigateur quand le modèle est chargé. Ctrl+C pour arrêter.')
+        cmd += ['--host', '127.0.0.1', '--port', a.port, '--cors-origins', 'localhost']  # joignable depuis ce PC seulement, et pas par les sites visités
+        print(f'\nOuvrez http://127.0.0.1:{a.port} dans le navigateur quand le modèle est chargé. Ctrl+C pour arrêter.', flush=True)
     try:
         execute(cmd + a.options, cal if k != 'f16' else {})
     except KeyboardInterrupt:
@@ -211,11 +228,17 @@ def lancer(a):
 
 def vitesse(a):
     cal = calibration(a.modele)
-    print(f'{"cache":12}{"lecture":>14}{"écriture":>14}   (jetons par seconde)')
+    print(f'Jetons par seconde, avec {a.deja} jetons déjà dans le cache\n\n{"cache":12}{"lecture":>14}{"écriture":>14}')
     for k, v in FORMATS:
-        s = execute([programme('llama-bench'), '-m', a.modele, '-ngl', 999, '-fa', 1, '-p', 1024, '-n', 64, '-r', 3, '-ctk', k, '-ctv', v, '-o', 'json'] + a.options, cal if k != 'f16' else {}, lire=True)
+        try:
+            s = execute([programme('llama-bench'), '-m', a.modele, '-ngl', 999, '-fa', 1, '-d', a.deja, '-p', a.lire, '-n', a.ecrire, '-r', 3,
+                         '-ctk', k, '-ctv', v, '-o', 'json'] + a.options, cal if k != 'f16' else {}, lire=True)
+        except SystemExit:
+            print(f'{k + "/" + v:12}{"échec (mémoire vidéo insuffisante ?)":>40}', flush=True)
+            continue
         r, _ = json.JSONDecoder().raw_decode(s[s.index('['):])
-        print(f'{k + "/" + v:12}{r[0]["avg_ts"]:14.1f}{r[1]["avg_ts"]:14.1f}', flush=True)
+        lu, ecrit = (next(x['avg_ts'] for x in r if bool(x['n_gen']) == g) for g in (False, True))
+        print(f'{k + "/" + v:12}{lu:14.1f}{ecrit:14.1f}', flush=True)
 
 
 def main():
@@ -232,6 +255,10 @@ def main():
             x.add_argument('--vram', type=float, help='mémoire à ne pas dépasser, en Gio (défaut : ce qui est libre sur la carte)')
         if nom == 'lancer':
             x.add_argument('--terminal', action='store_true', help='discuter dans le terminal plutôt que dans le navigateur')
+            x.add_argument('--port', type=int, default=8080, help='adresse locale : http://127.0.0.1:PORT (défaut 8080)')
+        if nom == 'vitesse':
+            for o, n, h in (('--deja', 4096, 'jetons déjà dans le cache'), ('--lire', 1024, 'jetons lus'), ('--ecrire', 64, 'jetons écrits')):
+                x.add_argument(o, type=int, default=n, help=f'{h} (défaut {n})')
         if nom == 'reduire':
             x.add_argument('--cache', default='q4_0/q4_0', choices=['/'.join(f) for f in FORMATS], help='format du cache à prévoir (défaut q4_0/q4_0)')
             x.add_argument('--sortie', type=Path)

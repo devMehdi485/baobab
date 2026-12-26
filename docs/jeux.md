@@ -39,7 +39,7 @@ Quartier de démonstration AirSim (Unreal 4.27), toutes les textures chargées, 
 
 | Plus grande taille gardée | Textures | Total |
 |---|---|---|
-| d'origine | 1 819 Mio | 3 850 à 3 970 Mio |
+| d'origine (4 passages) | 1 819 Mio | 3 710 à 3 970 Mio |
 | 1024 pixels | **362 Mio** | 2 309 Mio |
 | 512 pixels | **94 Mio** | 2 054 Mio |
 | 256 pixels | **24 Mio** | 2 021 Mio |
@@ -88,7 +88,9 @@ outil extérieur ne peut l'ajouter à un jeu déjà sorti.
   ordinaire avec une vraie carte.
 - Les ombres, la géométrie et les images de travail ne sont pas réduites. Baisser la résolution ou la qualité des ombres dans le jeu reste utile.
 - La couche ne touche qu'aux textures compressées, en deux dimensions. Les autres restent intactes.
-- Unreal 5 : `baobab-unreal` écrit aussi deux limites propres à cette version (Nanite et ombres virtuelles), non essayées.
+- Unreal 5 : `baobab-unreal` écrit aussi deux limites propres à cette version, non essayées : Nanite, et les ombres virtuelles si le jeu
+  est réglé en ombres maximales.
+- Si le jeu était déjà réglé plus bas, `--vram` peut relever la limite des textures. Dans ce cas, baissez-la avec `--textures`.
 
 ## Sources
 
