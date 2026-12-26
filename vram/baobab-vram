@@ -8,7 +8,7 @@
   baobab-vram lancer MODELE.gguf      lance le modèle avec le meilleur format qui tient
   baobab-vram vitesse MODELE.gguf     mesure la vitesse de chaque format sur cette machine
 """
-import argparse, json, os, re, shutil, subprocess, sys, tempfile
+import argparse, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.request, webbrowser
 from pathlib import Path
 
 ICI = Path(__file__).resolve().parent
@@ -16,6 +16,8 @@ DOSSIER = Path(os.environ.get('BAOBAB_DIR', Path.home()/'.local/share/baobab'))/
 DEPOT, VERSION, COMMIT = 'https://github.com/ggml-org/llama.cpp', 'b13719', '525dba5653262812d0a607e9ef1d81a9c74a2fee'
 FORMATS = [('f16', 'f16'), ('q8_0', 'q8_0'), ('q4_0', 'q4_0'), ('q4_0', 'q3_0'), ('q3_0', 'q3_0')]  # clés, valeurs : du plus fidèle au plus petit
 MARGE = 512  # Mio laissés libres sur la carte
+for flux in (sys.stdout, sys.stderr):
+    flux.reconfigure(errors='replace')  # un nom de fichier que la console ne sait pas afficher ne doit pas tout arrêter
 
 
 def fin(message):
@@ -118,11 +120,29 @@ def calibrer(a):
         a.modele.with_suffix('.qualite.json').write_text(json.dumps(q, indent=1), encoding='utf-8')
 
 
+def memoire_centrale():
+    """Mémoire centrale disponible, en Mio."""
+    if os.name == 'nt':
+        import ctypes
+
+        class Etat(ctypes.Structure):
+            _fields_ = [('taille', ctypes.c_ulong), ('charge', ctypes.c_ulong)] + [(n, ctypes.c_ulonglong) for n in ('total', 'libre', 'a', 'b', 'c', 'd', 'e')]
+        e = Etat(taille=ctypes.sizeof(Etat))
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(e))
+        return e.libre >> 20
+    m = Path('/proc/meminfo')
+    m = re.search(r'MemAvailable: +(\d+)', m.read_text()) if m.exists() else None
+    return int(m[1]) >> 10 if m else os.sysconf('SC_PAGE_SIZE')*os.sysconf('SC_PHYS_PAGES') >> 20
+
+
 def limite(a, cartes):
-    """Mémoire vidéo disponible, en Mio. À appeler après « estime », qui dit quelles cartes le modèle utilise."""
-    if not cartes and not a.vram:
-        fin('aucune carte graphique vue par llama.cpp ; précisez --vram pour simuler une carte')
-    return a.vram*1024 if a.vram else sum(l for n, _, _, l in cartes if n in a.utilisees) - MARGE
+    """Mémoire disponible, en Mio. À appeler après « estime », qui dit quelles cartes le modèle utilise."""
+    if a.vram:
+        return a.vram*1024
+    if not cartes:
+        print('Aucune carte graphique vue par llama.cpp : tout sera calculé par le processeur, dans la mémoire centrale, plus lentement.')
+        return memoire_centrale() - MARGE
+    return sum(l for n, _, _, l in cartes if n in a.utilisees) - MARGE
 
 
 def estime(a, k, v, cartes):
@@ -148,7 +168,7 @@ def contexte(a):
     a.maximum, a.couches = int(n[1]) if n else 1 << 30, int(c[1]) if c else 1
     if a.ctx and a.ctx > a.maximum:
         print(f'Attention : ce modèle est prévu pour {a.maximum} jetons au plus.')
-    a.ctx = a.ctx or min(32768, a.maximum)
+    a.court, a.ctx = not a.ctx, a.ctx or min(32768, a.maximum)  # court : l'outil a le droit de raccourcir le contexte
 
 
 def reduire(a):
@@ -177,7 +197,7 @@ def reduire(a):
 
 
 def plan(a, affiche=True):
-    """Affiche ce que prend chaque format et renvoie le premier qui tient."""
+    """Affiche ce que prend chaque format et renvoie le premier qui tient ; si aucun, raccourcit le contexte quand il n'est pas imposé."""
     contexte(a)
     cartes = appareils()
     memoire = {f: estime(a, *f, cartes) for f in FORMATS}
@@ -189,21 +209,50 @@ def plan(a, affiche=True):
                 print(f'{d} : {t} Mio, dont {l} libres')
         print(f'Limite retenue : {libre:.0f} Mio ; contexte demandé : {a.ctx} jetons\n')
         print(f'{"cache":12}{"modèle":>8}{"cache":>8}{"calcul":>8}{"total":>8} Mio  tient ?  contexte max  mot inchangé')
-    choix = None
+    choix, courts = None, []
     for k, v in FORMATS:
         m, c, b = memoire[k, v]
-        tient, ctx_max = m + c + b <= libre, min(a.maximum, int((libre - m - b)/max(c, 1)*a.ctx)//256*256)
+        t = 0 if k == 'f16' else a.tampon  # grandit avec le contexte, comme le cache
+        tient, ctx_max = m + c + b <= libre, min(a.maximum, int((libre - m - b + t)/max(c + t, 1)*a.ctx)//256*256)
         utilisable = cal or k in ('f16', 'q8_0')  # en 4 bits ou moins, seulement avec la calibration
         if tient and utilisable and not choix:
             choix = k, v
+        if utilisable and ctx_max >= 2048:
+            courts.append((min(ctx_max, 8192), -len(courts), ctx_max, (k, v)))  # le plus fidèle qui laisse 8192 jetons, sinon le plus long
         if affiche:
             u = '100 %' if k == 'f16' else f'{q[f"{k},{v}"]["inchange"]:.1f} %' if f'{k},{v}' in q else 'à calibrer' if not utilisable else 'non mesuré'
             print(f'{k + "/" + v:12}{m:8}{c:8}{b:8}{m + c + b:8}      {"oui" if tient else "non":8} {max(ctx_max, 0):11}  {u}')
+    if not choix and a.court and courts:
+        _, _, a.ctx, choix = max(courts)
+        print(f'\nRien ne tient avec ce contexte : il est ramené à {a.ctx} jetons, pour que tout tienne en mémoire.')
     if affiche:
         print('\nChoix :', '/'.join(choix) if choix else 'rien ne tient en entier ; une partie du modèle sera calculée par le processeur, plus lentement')
         if not cal:
             print('Modèle non calibré : lancez « baobab-vram calibrer » pour utiliser les formats de 4 bits et moins.')
     return choix
+
+
+def port_libre():
+    for p in range(8080, 8180):
+        with socket.socket() as s:
+            try:
+                s.bind(('127.0.0.1', p))
+                return p
+            except OSError:
+                pass
+    fin('aucun port libre entre 8080 et 8179 ; précisez --port')
+
+
+def navigateur(adresse):
+    """Ouvre la page de discussion quand le serveur répond."""
+    while True:
+        time.sleep(1)
+        try:
+            with urllib.request.urlopen(adresse + '/health', timeout=5):
+                break
+        except OSError:
+            pass
+    webbrowser.open(adresse)
 
 
 def lancer(a):
@@ -219,8 +268,11 @@ def lancer(a):
            '-cram', 1024]  # par défaut, llama.cpp garde jusqu'à 8 Gio d'anciennes conversations en mémoire centrale
     cmd += ['-ngl', 999, '-fit', 'off'] if choix else ['-fit', 'on']
     if not a.terminal:
+        a.port = a.port or port_libre()
         cmd += ['--host', '127.0.0.1', '--port', a.port, '--cors-origins', 'localhost']  # joignable depuis ce PC seulement, et pas par les sites visités
-        print(f'\nOuvrez http://127.0.0.1:{a.port} dans le navigateur quand le modèle est chargé. Ctrl+C pour arrêter.', flush=True)
+        print(f'\nLa discussion est à l\'adresse http://127.0.0.1:{a.port} dès que le modèle est chargé. Ctrl+C pour arrêter.', flush=True)
+        if os.name == 'nt' or sys.platform == 'darwin' or os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'):
+            threading.Thread(target=navigateur, args=(f'http://127.0.0.1:{a.port}',), daemon=True).start()
     try:
         execute(cmd + a.options, cal if k != 'f16' else {})
     except KeyboardInterrupt:
@@ -256,7 +308,7 @@ def main():
             x.add_argument('--vram', type=float, help='mémoire à ne pas dépasser, en Gio (défaut : ce qui est libre sur la carte)')
         if nom == 'lancer':
             x.add_argument('--terminal', action='store_true', help='discuter dans le terminal plutôt que dans le navigateur')
-            x.add_argument('--port', type=int, default=8080, help='adresse locale : http://127.0.0.1:PORT (défaut 8080)')
+            x.add_argument('--port', type=int, help='adresse locale : http://127.0.0.1:PORT (défaut 8080, ou le premier libre ensuite)')
         if nom == 'vitesse':
             for o, n, h in (('--deja', 4096, 'jetons déjà dans le cache'), ('--lire', 1024, 'jetons lus'), ('--ecrire', 64, 'jetons écrits')):
                 x.add_argument(o, type=int, default=n, help=f'{h} (défaut {n})')

@@ -16,6 +16,8 @@ Baobab retire ou limite ces grandes tailles. Le jeu n'a pas à être modifié, e
 
 La couche ne marche pas sous Windows : les gros jeux Unreal y utilisent DirectX 12, qu'elle ne voit pas. Là, il faut `baobab-unreal`.
 
+Sous Windows, le dossier prêt à l'emploi (`windows/construire.sh`) en fait un menu à double-cliquer. Sinon, avec Python :
+
 ```sh
 python3 jeux/baobab-unreal lister                    # les jeux Unreal déjà lancés une fois
 python3 jeux/baobab-unreal regler NOM --vram 8       # réglages pour une carte de 8 Gio
@@ -23,6 +25,7 @@ python3 jeux/baobab-unreal retirer NOM               # remettre comme avant
 ```
 
 ```sh
+sudo apt install build-essential libvulkan-dev
 make jeux && make installer-jeux                      # Linux, sans droits d'administrateur
 BAOBAB_TEXTURES=1 lejeu                               # réduit seulement quand la carte se remplit
 BAOBAB_TEXTURES=1 BAOBAB_TEXTURE_MAX=1024 lejeu       # limite fixe

@@ -1,0 +1,33 @@
+BAOBAB POUR WINDOWS
+
+Rien à installer. Décompressez tout le dossier avant de commencer : rien ne marche depuis l'intérieur du zip.
+
+Windows affichera sans doute « Windows a protégé votre ordinateur », parce que ces programmes ne sont pas signés.
+Cliquez sur « Informations complémentaires », puis « Exécuter quand même ».
+
+
+DISCUTER AVEC UN MODELE
+
+Fait tourner un grand modèle d'IA sur votre carte graphique (NVIDIA, AMD ou Intel) avec moins de mémoire vidéo.
+
+1. Téléchargez un modèle au format .gguf. Par exemple, pour une carte de 6 ou 8 Go, le fichier « Q4_K_M » (5 Go) de
+   https://huggingface.co/Qwen/Qwen3-8B-GGUF
+2. Glissez ce fichier sur « Discuter avec un modele.bat ».
+
+La première fois, Baobab étudie le modèle pendant quelques minutes. Ensuite, la discussion s'ouvre dans le navigateur.
+Tout se passe sur votre PC. Pour arrêter, fermez la fenêtre noire.
+
+
+ALLEGER UN JEU UNREAL
+
+Baisse la mémoire vidéo demandée par un jeu fait avec Unreal Engine 4 ou 5. Pour les jeux en solo seulement.
+
+1. Lancez le jeu une fois, puis quittez-le.
+2. Double-cliquez sur « Alleger un jeu Unreal.bat » et choisissez le jeu.
+3. Relancez le jeu.
+
+Pour revenir en arrière, relancez « Alleger un jeu Unreal.bat », choisissez le même jeu et tapez R.
+
+
+Ce dossier a été essayé avec Wine, qui imite Windows, pas encore sur un vrai PC Windows.
+La compression de la mémoire vive de Baobab n'existe que sous Linux : Windows compresse déjà la sienne.

@@ -9,10 +9,13 @@
 JEU est un nom donné par « lister », ou le chemin d'un dossier de configuration. Réservé aux jeux en solo : certains
 systèmes anti-triche refusent les fichiers modifiés.
 """
-import argparse, os, re, shutil, sys
+import argparse, os, re, sys
 from pathlib import Path
 
 SUFFIXE = '.avant-baobab'
+PAS_DES_JEUX = {'epicgameslauncher', 'unrealenginelauncher', 'crashreportclient', 'unrealengine'}
+for flux in (sys.stdout, sys.stderr):
+    flux.reconfigure(errors='replace')  # un nom de fichier que la console ne sait pas afficher ne doit pas tout arrêter
 
 
 def fin(message):
@@ -32,7 +35,7 @@ def jeux():
     trouves = {}
     for r in racines:
         for c in r.glob('*/Saved/Config/*'):
-            if c.is_dir() and re.match(r'(?i)(win|linux)', c.name):
+            if c.is_dir() and re.match(r'(?i)(win|linux)', c.name) and c.parts[-4].lower() not in PAS_DES_JEUX:
                 trouves.setdefault(c.resolve(), c.parts[-4])
     return sorted((nom, c) for c, nom in trouves.items())
 
@@ -67,7 +70,7 @@ def regler(a):
                 v['r.Shadow.Virtual.MaxPhysicalPages'] = 2048  # 4096 à l'origine en qualité maximale, 2048 ou moins en dessous
         ini, copie = d/'Engine.ini', d/('Engine.ini' + SUFFIXE)
         if not copie.exists():
-            shutil.copy2(ini, copie) if ini.exists() else copie.write_bytes(b'')
+            copie.write_bytes(ini.read_bytes() if ini.exists() else b'')
         brut = copie.read_bytes()
         code = 'utf-16' if brut[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8'
         texte = brut.decode(code, errors='surrogateescape' if code == 'utf-8' else 'strict')
