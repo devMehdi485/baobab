@@ -1,0 +1,16 @@
+# Codes cachés dans un long texte. llama.cpp b13719 avec le correctif de Baobab, sur processeur, 26 décembre 2026. Script : vram/aiguille.py.
+# Texte : le début d'« Opticks », d'Isaac Newton, où 40 phrases « The secret code of VILLE is CODE. » sont réparties à intervalles réguliers.
+# Question, une par ville : « What is the secret code of VILLE? Answer with the number only. » Compté juste si le code exact est dans la réponse.
+# Cache : clés/valeurs. Calibration apprise pour 32 768 jetons ; « non » : cache compressé par llama.cpp seul. Une seule série par ligne.
+
+modèle               jetons lus  cache      calibration  retrouvés
+Qwen2.5 1.5B Q8_0         15652  f16/f16            non      37/40
+Qwen2.5 1.5B Q8_0         15652  q4_0/q4_0          non       0/40
+Qwen2.5 1.5B Q8_0         15652  q4_0/q4_0          oui      39/40
+Qwen2.5 1.5B Q8_0         15652  q4_0/q3_0          oui      38/40
+Qwen2.5 1.5B Q8_0         15652  q3_0/q3_0          oui      33/40
+Qwen3 8B Q4_K_M            7446  f16/f16            non      40/40
+Qwen3 8B Q4_K_M            7446  q4_0/q4_0          non      39/40
+Qwen3 8B Q4_K_M            7446  q4_0/q4_0          oui      40/40
+Qwen3 8B Q4_K_M            7446  q4_0/q3_0          oui      40/40
+Qwen3 8B Q4_K_M            7446  q3_0/q3_0          oui      40/40

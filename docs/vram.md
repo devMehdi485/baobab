@@ -79,6 +79,24 @@ de Qwen3 0.6B et 8 % de ceux de Llama 3.2 1B. Le cache en 4 bits de Baobab en ch
 Un premier choix différent n'est pas forcément une faute : c'est souvent un synonyme, ou une autre tournure. Les erreurs
 exactes (divergence de Kullback-Leibler) sont dans [results/cache-kv.txt](../results/cache-kv.txt).
 
+### Retrouver une information dans un long texte
+
+Essai plus concret : 40 phrases comme « The secret code of Paris is 27611 » sont réparties dans un livre (*Opticks*, de Newton), puis on
+demande les codes un par un. Nombre de codes retrouvés, sur 40 :
+
+| Modèle, longueur lue | Cache d'origine | llama.cpp seul, 4 bits | Baobab, 4 bits | Baobab, clés 4 bits, valeurs 3 bits | Baobab, 3 bits |
+|---|---|---|---|---|---|
+| Qwen2.5 1.5B, 15 652 jetons | 37 | **0** | **39** | 38 | 33 |
+| Qwen3 8B, 7 446 jetons | 40 | 39 | 40 | 40 | **40** |
+
+- Sans calibration, Qwen2.5 ne répond même plus par un nombre. Qwen3 8B, lui, se débrouille sans Baobab en 4 bits : la calibration est
+  indispensable à certains modèles, et un simple plus pour d'autres.
+- Deux ou trois codes d'écart ne veulent rien dire : le cache d'origine en manque lui-même trois. En 3 bits, Qwen2.5 confond surtout les
+  codes entre eux.
+
+À refaire chez vous avec n'importe quel long texte : `python3 vram/aiguille.py modele.gguf livre.txt --ctx 16384`.
+Résultats bruts : [results/codes-caches.txt](../results/codes-caches.txt).
+
 ### Réduire aussi les poids
 
 `baobab-vram reduire` choisit le nombre de bits de chaque partie du modèle pour que le tout tienne dans une mémoire donnée. Le choix est fait par
@@ -96,6 +114,9 @@ Il faut partir du modèle en 16 bits. Compter 4 minutes pour ce petit modèle, b
 ### Autres vérifications
 
 - Les 192 tests du format 3 bits sur la carte (pilote logiciel) passent, et 47 d'entre eux ont été refaits avec les unités matricielles.
+- Validateur officiel de Vulkan, qui repère ce qu'un pilote logiciel tolère et qu'une vraie carte peut refuser : aucune erreur pendant
+  l'apprentissage, la lecture d'un texte et une génération plus longue que le contexte. En surveillant aussi chaque accès mémoire : aucune
+  erreur sur 188 des 192 tests ; les 4 autres dépassent ce que le pilote logiciel sait compiler sous surveillance, avec ou sans Baobab.
 - Conversation plus longue que le contexte : après effacement des plus anciens mots, l'erreur ne bouge presque pas (0,018 puis 0,019).
 - Session sauvegardée : relue à l'identique avec la même calibration, refusée avec une autre ou sans.
 - Mémoire réelle : le cache de Qwen3 8B en 4 et 3 bits prend 1 118 Mio, la valeur annoncée par `plan`.

@@ -11,7 +11,7 @@ Faire tenir plus de choses dans la mémoire d'un PC. Trois outils, à utiliser e
 **État : prototype.** Développé et testé sous Linux, dans une machine virtuelle sans carte graphique : la mémoire est mesurée,
 **la vitesse sur une vraie carte ne l'est pas**.
 
-**Windows.** Les deux outils de mémoire vidéo y marchent aussi. `windows/construire.sh` fabrique, depuis Linux, un dossier prêt à l'emploi : rien à
+**Windows.** Les deux outils de mémoire vidéo existent aussi pour Windows. `windows/construire.sh` fabrique, depuis Linux, un dossier prêt à l'emploi : rien à
 installer, deux fichiers à double-cliquer (discuter avec un modèle, alléger un jeu Unreal). Essayé avec Wine, qui imite Windows, pas encore sur
 un vrai PC Windows.
 
@@ -31,8 +31,9 @@ compresser, et descend jusqu'à 3 bits :
 | Mistral 7B | 95,5 % | **96,8 %** | 95,7 % |
 | Qwen2.5 7B | 7,7 % | **94,9 %** | 94,0 % |
 
-**Exemple concret** : 40 codes secrets cachés dans un livre de 15 652 jetons, que Qwen2.5 1.5B doit retrouver. Il en retrouve 37 avec le cache
-d'origine, **0 avec llama.cpp seul en 4 bits, 39 avec Baobab en 4 bits**, 38 en 4 et 3 bits.
+**Exemple concret** : 40 codes secrets cachés dans environ 25 pages d'un livre, que le modèle doit retrouver. Qwen2.5 1.5B en retrouve 37 avec
+le cache d'origine, **0 avec llama.cpp seul en 4 bits, 39 avec Baobab en 4 bits**, 38 en 4 et 3 bits. D'autres modèles, comme Qwen3 8B,
+supportent bien les 4 bits de llama.cpp seul (39 sur 40, dans 12 pages) : l'apport de Baobab dépend du modèle.
 
 ```sh
 sudo apt install git cmake build-essential libvulkan-dev
